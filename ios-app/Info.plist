@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>ScanDock</string>
+<key>CFBundleName</key><string>ScanDock</string>
+<key>CFBundleDisplayName</key><string>ScanDock</string>
+<key>CFBundleIdentifier</key><string>app.scandock.legacy</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>MinimumOSVersion</key><string>6.0</string>
+<key>LSRequiresIPhoneOS</key><true/>
+<key>UIDeviceFamily</key><array><integer>1</integer></array>
+<key>UIRequiredDeviceCapabilities</key><array><string>armv7</string><string>still-camera</string></array>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
+<key>CFBundleIconFiles</key><array><string>Icon.png</string><string>Icon@2x.png</string></array>
+<key>UIPrerenderedIcon</key><true/>
+<key>UIFileSharingEnabled</key><true/>
+<key>NSCameraUsageDescription</key><string>Read barcodes on this device.</string>
+<key>NSBluetoothPeripheralUsageDescription</key><string>Connect to ScanDock Receiver.</string>
+</dict></plist>
