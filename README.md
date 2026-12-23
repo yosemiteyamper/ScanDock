@@ -1,2 +1,9 @@
-# ScanRelay
-Turn your legacy iPhone into a barcode scanner with USB, Bluetooth and Wi-Fi connectivity. Built for iOS 6 and modern desktop systems.
+# ScanDock
+**Old hardware. New purpose.**
+
+A native barcode scanner for the iPhone 4S on iOS 6.1.3 and an offline keyboard receiver for Windows, macOS and Linux. The iPhone captures frames and decodes them locally. USB uses the 30-pin cable, Wi-Fi stays on the LAN and Bluetooth uses a custom GATT service.
+
+## Changelog
+- **0.1.0 · Engineering preview** — established the ARMv7 build plan, selected the iOS 6-compatible decoder and defined the trust boundary for keyboard input.
+
+Follow the [development log](CHANGELOG.md) and [compatibility notes](docs/compatibility.md). No physical device testing yet.
