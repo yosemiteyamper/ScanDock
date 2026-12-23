@@ -78,7 +78,7 @@ def archive(files):
 def deb(files, version):
     control = f"""Package: app.scandock.legacy
 Name: ScanDock
-Version: {version}-1
+Version: {version}-2
 Architecture: iphoneos-arm
 Maintainer: ScanDock contributors
 Section: Utilities
@@ -104,6 +104,9 @@ def pack(app):
     plist = plistlib.loads(files["Info.plist"][0])
     require(plist["MinimumOSVersion"]=="6.0", "Info.plist deployment target")
     require(plist["CFBundleIdentifier"]=="app.scandock.legacy", "Wrong bundle identifier")
+    for cue in ("scan-success.wav", "scan-failure.wav"):
+        require(files[cue][0] == (Path("assets") / cue).read_bytes(), "Wrong sound: " + cue)
+    require("scan.wav" not in files, "Old beep still bundled")
     verify_binary(files["ScanDock"][0])
     resources = plistlib.loads(files["_CodeSignature/CodeResources"][0])
     for name in files:

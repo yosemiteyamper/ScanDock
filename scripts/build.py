@@ -105,7 +105,8 @@ def device():
     if app.exists():
         shutil.rmtree(app)
     app.mkdir(parents=True)
-    for path in [Path("ios-app/Info.plist"), *Path("assets").glob("*.png"), *Path("assets").glob("*.wav"),
+    for path in [Path("ios-app/Info.plist"), *Path("assets").glob("*.png"), Path("assets/scan-success.wav"),
+                 Path("assets/scan-failure.wav"),
                  ZX / "COPYING", ZX / "NOTICE", Path("LICENSE"), Path("ios-app/vendor/monocypher/LICENCE.md")]:
         (app / path.name).write_bytes(path.read_bytes())
     frameworks = "UIKit MediaPlayer Foundation AVFoundation QuartzCore CoreGraphics CoreFoundation CoreMedia CoreVideo AudioToolbox Security CoreBluetooth"

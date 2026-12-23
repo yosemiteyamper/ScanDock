@@ -39,11 +39,15 @@ if __name__ == "__main__":
                  for f in z.infolist()}
     require(plistlib.loads(files["Info.plist"][0]) == metadata, "Wrong iPhone release")
     require(files["ScanDock"][1]==0o755, "Missing execute bit")
+    cues = {n for n in files if n.endswith(".wav")}
+    require(cues == {"scan-success.wav", "scan-failure.wav"}, "Incorrect iPhone audio assets")
+    for cue in cues:
+        require(files[cue][0] == (Path("assets") / cue).read_bytes(), "Mismatched cue " + cue)
     verify_binary(files["ScanDock"][0])
     require(plistlib.loads(files["Info.plist"][0])["MinimumOSVersion"]=="6.0", "Minimum OS changed")
     content = dict(members(deb))
     require(content["debian-binary"] == b"2.0\n", "Invalid DEB")
-    require(f"Version: {version}-1".encode() in unpack(content["control.tar.gz"])["./control"][0], "Wrong package version")
+    require(f"Version: {version}-2".encode() in unpack(content["control.tar.gz"])["./control"][0], "Wrong package version")
     require(b"Architecture: iphoneos-arm" in unpack(content["control.tar.gz"])["./control"][0], "Wrong DEB target")
     require(unpack(content["data.tar.gz"])=={"./Applications/ScanDock.app/"+name:item for name,item in files.items()},
             "DEB and IPA contents or permissions differ")

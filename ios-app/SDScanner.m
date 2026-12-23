@@ -18,7 +18,7 @@
     UILabel *_state, *_last, *_details, *_count;
     UIButton *_trigger;
     UIBarButtonItem *_torch;
-    SystemSoundID _sound;
+    AVAudioPlayer *_success, *_failure;
     BOOL _active, _visible, _paused, _lit;
     unsigned _generation, _readerGeneration;
     double _previous, _decodeUntil;
@@ -75,18 +75,15 @@
     _trigger.titleLabel.shadowOffset = CGSizeMake(0,-1);
     [_trigger addTarget:self action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:_trigger];
-    NSURL *url = [[NSBundle mainBundle] URLForResource:@"scan" withExtension:@"wav"];
-    if (url) AudioServicesCreateSystemSoundID((__bridge CFURLRef)url, &_sound);
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserver:self selector:@selector(activate) name:UIApplicationDidBecomeActiveNotification object:nil];
-    [nc addObserver:self selector:@selector(stop) name:UIApplicationWillResignActiveNotification object:nil];
+    [nc addObserver:self selector:@selector(suspendScanner) name:UIApplicationWillResignActiveNotification object:nil];
     [nc addObserver:self selector:@selector(status) name:SDLinkChanged object:nil];
     [nc addObserver:self selector:@selector(failed:) name:AVCaptureSessionRuntimeErrorNotification object:_session];
     [self status];
 }
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
-    if (_sound) AudioServicesDisposeSystemSoundID(_sound);
 }
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
@@ -96,7 +93,37 @@
 - (void)viewWillDisappear:(BOOL)animated {
     [super viewWillDisappear:animated];
     _visible = NO;
+    [self suspendScanner];
+}
+- (AVAudioPlayer *)loadCue:(NSString *)name {
+    NSURL *url = [[NSBundle mainBundle] URLForResource:name withExtension:@"wav"];
+    if (!url) return nil;
+    AVAudioPlayer *cue = [[AVAudioPlayer alloc] initWithContentsOfURL:url error:NULL];
+    return [cue prepareToPlay] ? cue : nil;
+}
+- (void)prepareFeedback {
+    if (![Prefs boolForKey:@"beep"]) return;
+    if (![[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryAmbient error:NULL]) return;
+    if (!_success) _success = [self loadCue:@"scan-success"];
+    if (!_failure) _failure = [self loadCue:@"scan-failure"];
+}
+- (void)feedback:(BOOL)saved {
+    if (!_visible || ![Prefs boolForKey:@"beep"] ||
+        [UIApplication sharedApplication].applicationState != UIApplicationStateActive) return;
+    // A rapid second scan restarts its cue immediately, even during the first decay.
+    [_success pause];
+    [_failure pause];
+    AVAudioPlayer *cue = saved ? _success : _failure;
+    cue.currentTime = 0;
+    [cue play];
+}
+- (void)suspendScanner {
+    [_success stop];
+    [_failure stop];
+    BOOL audio = _success || _failure || _player;
+    _success = _failure = nil;
     [self stop];
+    if (audio) [[AVAudioSession sharedInstance] setActive:NO error:NULL];
 }
 - (void)status {
     _state.text = [NSString stringWithFormat:@"●  %@", App.link.status ?: @"Offline"];
@@ -179,6 +206,7 @@
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         if (ticket != self->_gate.ticket) return;
         [self endWindow];
+        [self feedback:NO];
         self->_details.text = @"No new scan • Press + or − to retry";
     });
 }
@@ -188,7 +216,8 @@
     _triggerMode = mode;
     if (_active || _paused || !_visible || !App.history ||
         [UIApplication sharedApplication].applicationState != UIApplicationStateActive) return;
-    if (![self configure]) { _details.text = @"Rear camera unavailable • Tap to retry"; [self status]; return; }
+    [self prepareFeedback];
+    if (![self configure]) { [self feedback:NO]; _details.text = @"Rear camera unavailable • Tap to retry"; [self status]; return; }
     _active = YES;
     if (_triggerMode) [self listenForVolume];
     BOOL waitForPress = _triggerMode;
@@ -211,6 +240,7 @@
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!self->_active) return;
         [self stop];
+        [self feedback:NO];
         self->_details.text = @"Camera interrupted • Tap to retry";
     });
 }
@@ -230,7 +260,7 @@
         [[NSNotificationCenter defaultCenter] removeObserver:self name:MPMusicPlayerControllerVolumeDidChangeNotification object:_player];
         [_player endGeneratingPlaybackNotifications];
         _player = nil;
-        [[AVAudioSession sharedInstance] setActive:NO error:NULL];
+        if (!_success && !_failure) [[AVAudioSession sharedInstance] setActive:NO error:NULL];
     }
     _generation++;
     [UIApplication sharedApplication].idleTimerDisabled = NO;
@@ -286,13 +316,13 @@
     NSDictionary *entry = [App.history accept:result at:CACurrentMediaTime() cooldown:[Prefs doubleForKey:@"cooldown"]
                                     duplicate:[Prefs doubleForKey:@"duplicate"]];
     if (!entry) {
-        if (App.history.failed) { [self stop]; _details.text = @"Scan not saved • Check disk space"; }
+        if (App.history.failed) { [self stop]; [self feedback:NO]; _details.text = @"Scan not saved • Check disk space"; }
         return;
     }
     if (_triggerMode) [self endWindow];
     _last.text = entry[@"value"];
     _details.text = [NSString stringWithFormat:@"%@   •   %@", entry[@"format"], [App.link send:entry]];
-    if ([Prefs boolForKey:@"beep"] && _sound) AudioServicesPlaySystemSound(_sound);
+    [self feedback:YES];
     if ([Prefs boolForKey:@"vibrate"]) AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
     if (!_triggerMode && ![Prefs boolForKey:@"continuous"]) [self toggle];
     [self status];
