@@ -73,8 +73,29 @@ static void testHistory(void) {
     puts("History, cooldown, session reset and CSV passed");
 }
 
+#import "SDProtocol.h"
+static int exchange(void) {
+    SDProtocol *p = [[SDProtocol alloc] initWithKey:@"0123456789abcdef0123456789abcdef"
+                                       identifier:@"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
+    assert(![p encode:nil]);
+    char line[1024];
+    for (int i=0;i<4;i++) {
+        if (!fgets(line,sizeof(line),stdin)) return 3;
+        line[strcspn(line,"\n")] = 0;
+        NSString *reply = [p receive:[NSString stringWithUTF8String:line]];
+        if (!reply) return 4;
+        if (i==1) reply = [p encode:@{@"id":[[NSUUID UUID] UUIDString], @"format":@"QR Code",
+                                      @"value":@"00042 café 🚚", @"suffix":@"tab"}];
+        if (i==2) { assert([p.result isEqual:@"stored"]); reply = [p encode:nil]; }
+        fputs(reply.UTF8String, stdout);
+        fflush(stdout);
+    }
+    return p.ready && p.pending == 0 ? 0 : 5;
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        if (argc==2 && !strcmp(argv[1],"--exchange")) return exchange();
         testHistory();
         testImages([NSString stringWithUTF8String:argv[1]]);
     }

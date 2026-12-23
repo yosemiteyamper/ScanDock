@@ -50,6 +50,10 @@ if mac:
 run(sys.executable, "-m", "PyInstaller", "-y", "--distpath", out, "--workpath", work, spec)
 if mac:
     app = out / (name + ".app")
+    # Finder or cloud-sync metadata can invalidate a freshly assembled bundle.
+    for attr in ("com.apple.FinderInfo", "com.apple.ResourceFork"):
+        sp.run(["xattr", "-rd", attr, app], stderr=sp.DEVNULL)
+    run("codesign", "--force", "--deep", "--sign", "-", app)
     run("codesign", "--verify", "--deep", "--strict", app)
     run(app / "Contents/MacOS" / name, "--smoke-test", timeout=45)
     run("ditto", "-c", "-k", "--keepParent", app, out / "ScanDock-Receiver-macOS.zip")

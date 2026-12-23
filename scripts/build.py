@@ -84,7 +84,7 @@ def host():
     objects = compile_all("host", [])
     exe = CACHE / "native"
     run(CC, *objects, "-framework", "Foundation", "-framework", "CoreGraphics",
-        "-framework", "ImageIO", "-lsqlite3", "-o", exe)
+        "-framework", "ImageIO", "-framework", "Security", "-lsqlite3", "-o", exe)
     run(exe, ZX / "ZXingObjCTests/Resources/blackbox")
 
 
