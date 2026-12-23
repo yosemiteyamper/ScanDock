@@ -1,0 +1,35 @@
+name: Receiver packages
+on:
+  workflow_dispatch:
+  push:
+    paths: ['receiver/**', 'scripts/package_receiver.py', 'tests/test_receiver.py', '.github/workflows/receiver.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            file: ScanDock-Receiver-Windows.exe
+          - os: macos-15
+            file: ScanDock-Receiver-macOS.zip
+          - os: ubuntu-22.04
+            file: ScanDock-Receiver-Linux.zip
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool
+      - run: python -m pip install -r receiver/requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python scripts/package_receiver.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error

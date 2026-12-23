@@ -4,3 +4,4 @@
 - Started ScanDock from the original ScanRelay repository. Selected an ARMv7-only Objective-C target, ZXingObjC 3.1.0, Core Bluetooth peripheral mode and USB forwarding.
 - Compiled the decoder for ARMv7 using the iPhoneOS 6.1 device SDK. Passed macOS image tests for all ten formats including Data Matrix. Patched upstream unichar bounds and a varargs declaration in the isolated build tree.
 - Added five UIKit sections, a portrait AVFoundation scanner, selectable formats, single and continuous modes, torch, sound, vibration, session counters, SQLite and CSV export. Verified storage and timing logic on macOS and compiled these sources with the original 6.1 SDK.
+- Implemented Receiver with local history, opt-in keyboard output, platform integrations, authenticated sessions, Wi-Fi discovery, usbmuxd and Bluetooth central. Local receiver tests pass for authentication, replay rejection, control filtering, deduplication and TCP. Added a desktop packaging matrix.
