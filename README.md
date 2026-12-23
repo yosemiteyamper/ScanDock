@@ -1,3 +1,5 @@
+<img src=".github/banner.png" width="100%" alt="ScanDock on a docked iPhone 4S scanning a barcode beside labeled packages and a laptop">
+
 # ScanDock
 
 **Old hardware. New purpose.**
