@@ -1,15 +1,51 @@
 # ScanDock
+
 **Old hardware. New purpose.**
 
-A native barcode scanner for the iPhone 4S on iOS 6.1.3 and an offline keyboard receiver for Windows, macOS and Linux. The iPhone captures frames and decodes them locally. USB uses the 30-pin cable, Wi-Fi stays on the LAN and Bluetooth uses a custom GATT service.
+Turn an iPhone 4S running iOS 6.1.3 into a handheld barcode scanner for a computer. The phone recognizes codes locally. ScanDock Receiver can type an authenticated scan into the focused field over a 30-pin USB cable, a local Wi-Fi network or Bluetooth Low Energy.
+
+[![Host tests](https://github.com/yosemiteyamper/ScanDock/actions/workflows/test.yml/badge.svg)](https://github.com/yosemiteyamper/ScanDock/actions/workflows/test.yml)
+[![Receiver packages](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml/badge.svg)](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml)
+
+**0.1.0 • Engineering preview**
+A 32-bit ARMv7 IPA and DEB have been built using the original iOS 6.1 SDK. All three desktop packages passed startup smoke tests. Physical installation, the live camera, cable forwarding and BLE remain unverified. Read the [test results and roadmap](docs/testing.md) before relying on this build for inventory.
+
+## Start scanning
+
+1. Choose **one** iPhone package from the [release area](https://github.com/yosemiteyamper/ScanDock/releases). The IPA requires an installer that accepts jailbreak signatures. The DEB targets classic rootful jailbreaks. Follow the [installation guide](docs/installation.md).
+2. Open Receiver on the computer. Choose **Pair iPhone…** and enter its key in **Connection → Receiver key** on the phone.
+3. Choose USB, Wi-Fi or Bluetooth on both devices. For a first test, use USB with a working data cable. For local recording only, choose Offline.
+4. Scan a label with **History only** enabled. Verify the scanner ID and value. Select a prefix and suffix, enable typing and focus a text field. For Excel, set the column to Text first.
+
+The app never needs internet at runtime. Authentication protects message integrity. Data is **not encrypted** by this protocol. Use a trusted network or the cable. Keyboard input can submit forms. Turn it off when leaving the intended application.
+
+## Packages
+
+| File | Target | Setup |
+|---|---|---|
+| ScanDock.ipa | Jailbroken iPhone 4S • iOS 6 • ARMv7 | [IPA and signing](docs/installation.md) |
+| ScanDock.deb | Classic jailbreak • iphoneos-arm | [DEB installation](docs/installation.md) |
+| ScanDock-Receiver-Windows.exe | Windows 10/11 x64 | [Windows](desktop-windows/README.md) |
+| ScanDock-Receiver-macOS.zip | Apple Silicon • ad-hoc signed | [macOS](desktop-macos/README.md) |
+| ScanDock-Receiver-Linux.zip | Linux x86-64 • X11 with xdotool | [Linux](desktop-linux/README.md) |
+
+Desktop builds are also accessible from [GitHub Actions](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml). Local builds write to the ignored dist directory. The private legacy workflow needs a self-hosted Mac with licensed tools.
+
+## Features
+
+- Native Objective-C and UIKit with five iOS 6 tabs, rear-camera preview, autofocus, torch, sound and vibration. Single and continuous modes include cooldown, duplicate filtering and session counters.
+- EAN-13, EAN-8, UPC-A, UPC-E, Code 128, Code 39, Code 93, ITF, QR Code and Data Matrix. Decoded values stay strings. Disable UPC-A when the same pattern must always be represented as a 13-digit EAN.
+- SQLite history and UTF-8 CSV export. Scans are saved locally before transmission. Reconnecting never retypes a backlog.
+- Mutual authentication, signed receipts, automatic reconnection and visible status. Receiver provides prefix, Enter, Tab, no suffix or phone preference, recent scans, menu or tray access and optional startup at login.
 
 ## Changelog
-- **0.1.0 · Engineering preview** — established the ARMv7 build plan, selected the iOS 6-compatible decoder and defined the trust boundary for keyboard input.
 
-Follow the [development log](CHANGELOG.md) and [compatibility notes](docs/compatibility.md). No physical device testing yet.
-- **Decoder milestone** — ARMv7 objects compiled against SDK 6.1. Run `python3 scripts/build.py host` on macOS with Clang to verify all ten formats against upstream barcode images. The first run downloads and checksum-verifies ZXingObjC. No camera test is implied.
-- **Scanner milestone** — native camera, controls, five tabs and history compiled as ARMv7 objects. Host tests now cover leading zeroes, duplicate windows, persistence and CSV quoting.
-- **Receiver milestone** — local TCP, authentication and output-policy tests pass. Start from source with Python 3.13+, Tk, `python -m pip install -r receiver/requirements.txt` and `python -m receiver.app`. Keyboard input starts disabled. Desktop packages are built in [Actions](../../actions/workflows/receiver.yml).
-- **Interoperability milestone** — verified the native protocol against Receiver over TCP. Windows and Linux packages passed startup smoke tests in CI. The Apple Silicon app passed local signature and startup checks.
-- **Packaging milestone** — local ARMv7 IPA and DEB built with Xcode 4.6.3 SDK and ld64-136. All three desktop CI packages passed startup checks. Physical installation, BLE and cable testing remain open.
-- **Reliability milestone** — local reconnect tests and X11 focused-field input passed. See [installation](docs/installation.md), [builds](docs/build.md) and [protocol](protocol/README.md).
+| Milestone | What changed |
+|---|---|
+| 0.1.0 • Verification | Native socket reconnect tests passed for manual IP, discovery and the phone-side USB listener on loopback. Linux X11 typed into real test fields. |
+| 0.1.0 • Packaging | Linked and verified the ARMv7 app, packaged the IPA and DEB and built desktop artifacts in CI. |
+| 0.1.0 • Connectivity | Added Receiver, keyboard controls, Wi-Fi, usbmuxd, BLE GATT and authenticated scan delivery. |
+| 0.1.0 • Scanner | Added the camera pipeline, all ten decoder formats, five tabs, local history and CSV. |
+| 0.1.0 • Foundation | Started from ScanRelay, selected the iOS 6 toolchain and pinned ZXingObjC 3.1.0. |
+
+[Full changelog](CHANGELOG.md) · [Build guide](docs/build.md) · [Protocol](protocol/README.md) · [Compatibility research](docs/compatibility.md) · [Dependency notices](docs/dependencies.md) · [Development requirements](AGENTS.md)

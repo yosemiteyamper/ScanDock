@@ -45,3 +45,7 @@ The desktop packages build on each destination OS. Follow the [Windows](../deskt
 - Host tests run on GitHub macOS runners. They compile the actual Objective-C decoder, storage, protocol and transport code. The loopback tests need ports 48320 and 48321 free.
 - Receiver packages run on changes to Receiver, its build or workflow, or manual dispatch. The Linux runner also types into two real Tk entry fields under an isolated Xvfb server. The workflows upload only the named artifacts.
 - Legacy ARMv7 is manual and restricted to main. Provide a trusted private macOS runner labelled `scandock-ios6` with SDK, LD64 and LDID in the runner service environment, Python 3.11+ and the described tools. No such hosted runner is assumed. The local device build was executed separately. Do not run untrusted pull requests on that machine or upload any SDK, configuration secrets or signing identities.
+
+## Release assembly
+
+Place all five artifacts from the same source revision (or an identical component tree) in dist. Run `python3 scripts/verify_release.py` from the repository root with Python 3.11+. This compares the app payload and modes between IPA and DEB, checks desktop archive structure and produces dist/SHA256SUMS.txt. Verify extracted macOS code separately using codesign. To validate a downloaded set on macOS, run `shasum -a 256 -c SHA256SUMS.txt` from the download directory.
