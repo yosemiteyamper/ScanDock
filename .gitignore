@@ -22,3 +22,13 @@ __pycache__/
 *.csv
 *.log
 *.spec
+
+# Local Receiver settings and private audio source files
+settings.json
+*.pair
+*.mp3
+*.mpeg
+*.m4a
+*.pfx
+*.p8
+*.provisionprofile
