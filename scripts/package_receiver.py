@@ -2,12 +2,18 @@
 from importlib.metadata import distributions
 from pathlib import Path
 import os
-import shutil
+import plistlib
 import subprocess as sp
 import sys
 import zipfile
 
 os.chdir(Path(__file__).resolve().parents[1])
+sys.path.insert(0, str(Path.cwd()))
+from receiver import __version__
+metadata = plistlib.loads(Path("ios-app/Info.plist").read_bytes())
+if metadata["CFBundleShortVersionString"] != __version__:
+    raise SystemExit("Receiver and iPhone release versions differ")
+build = metadata["CFBundleVersion"]
 work = Path(".build/freeze").resolve()
 out = Path("dist").resolve()
 work.mkdir(exist_ok=True, parents=True)
@@ -35,16 +41,27 @@ if mac:
 else:
     opts += ["--onefile", "--hidden-import", "pystray._win32" if win else "pystray._xorg"]
     if win:
-        opts += ["--collect-submodules", "winrt", "--icon", Path("assets/Icon@2x.png").resolve()]
+        numbers = tuple(map(int, __version__.split("."))) + (int(build),)
+        version_file = work / "version.txt"
+        version_file.write_text(f"""VSVersionInfo(
+          ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}, mask=63, flags=0,
+                            OS=262148, fileType=1, subtype=0, date=(0, 0)),
+          kids=[StringFileInfo([StringTable('040904b0', [
+                    StringStruct('FileDescription', 'ScanDock Receiver'),
+                    StringStruct('FileVersion', '{__version__}'),
+                    StringStruct('ProductName', 'ScanDock Receiver'),
+                    StringStruct('ProductVersion', '{__version__}')])]),
+                VarFileInfo([VarStruct('Translation', [1033, 1200])])])""", encoding="utf-8")
+        opts += ["--version-file", version_file, "--collect-submodules", "winrt", "--icon", Path("assets/Icon@2x.png").resolve()]
     else:
-        opts += ["--collect-submodules", "dbus_fast", "--hidden-import", "pystray._util.xorg"]
+        opts += ["--collect-submodules", "dbus_fast"]
 run(sys.executable, "-m", "PyInstaller.utils.cliutils.makespec", *opts, Path("receiver/app.py").resolve())
 spec = work / (name + ".spec")
 if mac:
     info = {"NSBluetoothAlwaysUsageDescription": "Connect to your ScanDock iPhone scanner.",
             "NSBluetoothPeripheralUsageDescription": "Connect to your ScanDock iPhone scanner.",
             "NSLocalNetworkUsageDescription": "Discover and connect to ScanDock on this LAN.",
-            "CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "1"}
+            "CFBundleShortVersionString": __version__, "CFBundleVersion": build}
     spec.write_text(spec.read_text().rstrip()[:-1]
                     + "    info_plist=" + repr(info) + ",\n)\n")
 run(sys.executable, "-m", "PyInstaller", "-y", "--distpath", out, "--workpath", work, spec)

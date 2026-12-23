@@ -31,15 +31,19 @@ def unpack(blob):
 
 
 if __name__ == "__main__":
+    metadata = plistlib.loads(Path("ios-app/Info.plist").read_bytes())
+    version = metadata["CFBundleShortVersionString"]
     with zipfile.ZipFile(ipa) as z:
         require(z.testzip() is None, "Damaged IPA")
         files = {f.filename.removeprefix("Payload/ScanDock.app/"):(z.read(f),f.external_attr>>16 & 0o777)
                  for f in z.infolist()}
+    require(plistlib.loads(files["Info.plist"][0]) == metadata, "Wrong iPhone release")
     require(files["ScanDock"][1]==0o755, "Missing execute bit")
     verify_binary(files["ScanDock"][0])
     require(plistlib.loads(files["Info.plist"][0])["MinimumOSVersion"]=="6.0", "Minimum OS changed")
     content = dict(members(deb))
     require(content["debian-binary"] == b"2.0\n", "Invalid DEB")
+    require(f"Version: {version}-1".encode() in unpack(content["control.tar.gz"])["./control"][0], "Wrong package version")
     require(b"Architecture: iphoneos-arm" in unpack(content["control.tar.gz"])["./control"][0], "Wrong DEB target")
     require(unpack(content["data.tar.gz"])=={"./Applications/ScanDock.app/"+name:item for name,item in files.items()},
             "DEB and IPA contents or permissions differ")
@@ -55,6 +59,7 @@ if __name__ == "__main__":
     with zipfile.ZipFile(mac) as z:
         require(z.testzip() is None, "Damaged macOS ZIP")
         info = plistlib.loads(z.read("ScanDock Receiver.app/Contents/Info.plist"))
+        require(info["CFBundleShortVersionString"] == version, "Incorrect macOS version")
         require("NSBluetoothAlwaysUsageDescription" in info, "Bluetooth usage description missing")
         require("ScanDock Receiver.app/Contents/MacOS/ScanDock Receiver" in z.namelist(), "Missing macOS executable")
     with (out / "SHA256SUMS.txt").open("w",encoding="ascii",newline="\n") as checksums:

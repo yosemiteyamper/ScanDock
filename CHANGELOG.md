@@ -1,5 +1,10 @@
 # Development log
 
+## 1.0.0 · 2026-12-23
+- First GitHub release. The ARMv7 IPA and DEB carry version 1.0.0, build 2. The Windows, Linux and macOS receivers show the same release version.
+- Added a direct download section and checksum manifest. Release verification compares the mobile package contents and validates the version metadata.
+- Confirmed the IPA upgrade from 0.1.0 to 1.0.0 (build 2) on an iPhone 4S running iOS 6.1.3. See [device verification](docs/testing.md) for updated status.
+
 ## 0.1.0 · Engineering preview · 2026-12-23
 - Started ScanDock from the original ScanRelay repository. Selected an ARMv7-only Objective-C target, ZXingObjC 3.1.0, Core Bluetooth peripheral mode and USB forwarding.
 - Compiled the decoder for ARMv7 using the iPhoneOS 6.1 device SDK. Passed macOS image tests for all ten formats including Data Matrix. Patched upstream unichar bounds and a varargs declaration in the isolated build tree.

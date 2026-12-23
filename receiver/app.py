@@ -4,7 +4,7 @@ import secrets
 import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
-from receiver import integration
+from receiver import __version__, integration
 from receiver.store import Store, data_dir
 from receiver.transports import Worker
 
@@ -14,7 +14,7 @@ class Receiver:
         self.root, self.events = root, queue.Queue()
         self.store = Store(path, self.post)
         self.worker = self.icon = None
-        root.title("ScanDock Receiver")
+        root.title(f"ScanDock Receiver {__version__}")
         root.minsize(720, 510)
         root.geometry("800x570")
         root.protocol("WM_DELETE_WINDOW", self.quit)
@@ -190,6 +190,9 @@ class Receiver:
 
 
 def main():
+    if "--version" in sys.argv:
+        print(__version__)
+        return
     import tempfile
     if os.name == "posix":
         os.umask(0o077)

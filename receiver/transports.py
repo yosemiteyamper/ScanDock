@@ -6,6 +6,7 @@ import socket
 import struct
 import sys
 import threading
+from . import __version__
 from .protocol import PORT, LIMIT, Session, ProtocolError, sign
 
 SERVICE, TX, RX = [f"638dd10{i}-df36-4b6b-98bb-40f1975cc170" for i in range(3)]
@@ -17,7 +18,7 @@ async def mux_request(kind, **fields):
     else:
         reader, writer = await asyncio.open_unix_connection("/var/run/usbmuxd")
     try:
-        data = plistlib.dumps(dict(MessageType=kind, ProgName="ScanDock", ClientVersionString="ScanDock 0.1",
+        data = plistlib.dumps(dict(MessageType=kind, ProgName="ScanDock", ClientVersionString=f"ScanDock {__version__}",
                                    kLibUSBMuxVersion=3, **fields))
         writer.write(struct.pack("<4I", len(data) + 16, 1, 8, 1) + data)
         await writer.drain()

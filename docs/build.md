@@ -1,6 +1,6 @@
 # Building ScanDock
 
-## Toolchain used for the preview
+## Toolchain used for the release
 
 The device build ran on an Apple Silicon Mac with Apple Clang 21.0.0, an ARMv7 slice in libclang_rt.ios.a, Xcode 4.6.3's ld64-136 with its matching libLTO, the iPhoneOS 6.1 device SDK, Python 3.14 and bundle-capable ldid 2.1.5-procursus7. The legacy x86_64 linker ran with Rosetta. The old IDE does not have to launch. Its linker and matching libraries must remain together.
 

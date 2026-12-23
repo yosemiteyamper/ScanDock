@@ -1,6 +1,6 @@
 # Windows 10 and 11 • x64
 
-Run **ScanDock-Receiver-Windows.exe** as the logged-in user. The preview has no Authenticode signature. Match the file hash before using it. Install Apple Devices or the Apple Mobile Device Service for USB. For Wi-Fi allow inbound TCP 48320 only on the private network. Bluetooth requires a BLE-capable adapter.
+Run **ScanDock-Receiver-Windows.exe** as the logged-in user. The release has no Authenticode signature. Match the file hash before using it. Install Apple Devices or the Apple Mobile Device Service for USB. For Wi-Fi allow inbound TCP 48320 only on the private network. Bluetooth requires a BLE-capable adapter.
 
 Use the tray icon to restore the window. Open at login uses the current user's Run registry key. Settings, the receiver secret and SQLite history are in `%LOCALAPPDATA%\ScanDock`. Protect the account and do not share that folder.
 
