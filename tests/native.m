@@ -47,8 +47,35 @@ static void testImages(NSString *root) {
     }
 }
 
+#import "SDHistory.h"
+static void testHistory(void) {
+    NSString *base = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
+    SDHistory *db = [[SDHistory alloc] initWithPath:base];
+    NSDictionary *a = @{@"value":@"00042", @"format":@"Code 39"};
+    NSDictionary *b = @{@"value":@"a,\"b\nc", @"format":@"QR Code"};
+    assert([db accept:a at:0 cooldown:0.5 duplicate:3]);
+    assert(![db accept:b at:0.2 cooldown:0.5 duplicate:3]);
+    assert([db accept:b at:1 cooldown:0.5 duplicate:3]);
+    assert(![db accept:a at:2 cooldown:0.5 duplicate:3]);
+    assert([db accept:a at:3 cooldown:0.5 duplicate:3]);
+    assert(db.count == 3);
+    [db newSession];
+    assert(db.count == 0);
+    db = [[SDHistory alloc] initWithPath:base];
+    assert([db recent:100].count == 3 && [[db recent:1][0][@"value"] isEqual:@"00042"]);
+    NSString *csv = [base stringByAppendingString:@".csv"];
+    assert([db exportCSV:csv]);
+    NSString *data = [NSString stringWithContentsOfFile:csv encoding:NSUTF8StringEncoding error:NULL];
+    assert([data containsString:@"\"a,\"\"b\nc\""] && [data containsString:@"\"00042\""]);
+    db = nil;
+    [[NSFileManager defaultManager] removeItemAtPath:csv error:NULL];
+    [[NSFileManager defaultManager] removeItemAtPath:base error:NULL];
+    puts("History, cooldown, session reset and CSV passed");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        testHistory();
         testImages([NSString stringWithUTF8String:argv[1]]);
     }
     return 0;

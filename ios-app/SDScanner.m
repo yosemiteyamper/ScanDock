@@ -1,0 +1,230 @@
+#import "SDApp.h"
+#import <AVFoundation/AVFoundation.h>
+#import <AudioToolbox/AudioToolbox.h>
+#import <QuartzCore/QuartzCore.h>
+
+@interface SDScanner () <AVCaptureVideoDataOutputSampleBufferDelegate>
+@end
+
+@implementation SDScanner {
+    AVCaptureSession *_session;
+    AVCaptureDevice *_camera;
+    AVCaptureVideoPreviewLayer *_preview;
+    dispatch_queue_t _work;
+    SDDecoder *_decoder;
+    NSMutableData *_pixels;
+    UILabel *_state, *_last, *_details, *_count;
+    UIButton *_trigger;
+    UIBarButtonItem *_torch;
+    SystemSoundID _sound;
+    BOOL _active, _visible, _paused, _lit;
+    unsigned _generation, _readerGeneration;
+    double _previous;
+}
+
+- (UILabel *)label:(CGRect)frame size:(int)size {
+    UILabel *label = [[UILabel alloc] initWithFrame:frame];
+    label.backgroundColor = [UIColor clearColor];
+    label.font = [UIFont boldSystemFontOfSize:size];
+    label.textColor = [UIColor whiteColor];
+    label.textAlignment = NSTextAlignmentCenter;
+    label.adjustsFontSizeToFitWidth = YES;
+    [self.view addSubview:label];
+    return label;
+}
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
+    self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Reset"
+        style:UIBarButtonItemStyleBordered target:self action:@selector(reset)];
+    _torch = [[UIBarButtonItem alloc] initWithTitle:@"Light" style:UIBarButtonItemStyleBordered
+        target:self action:@selector(torch)];
+    self.navigationItem.rightBarButtonItem = _torch;
+    _work = dispatch_queue_create("app.scandock.capture", DISPATCH_QUEUE_SERIAL);
+    _session = [AVCaptureSession new];
+    _preview = [AVCaptureVideoPreviewLayer layerWithSession:_session];
+    _preview.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    _preview.frame = CGRectMake(0,0,320,228);
+    [self.view.layer addSublayer:_preview];
+    UIImageView *guide = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"finder"]];
+    guide.frame = _preview.frame;
+    [self.view addSubview:guide];
+    _state = [self label:CGRectMake(0,0,320,26) size:13];
+    _state.backgroundColor = [UIColor colorWithWhite:0 alpha:0.68];
+    _count = [self label:CGRectMake(7,199,306,25) size:13];
+    _last = [self label:CGRectMake(12,234,296,36) size:27];
+    _last.font = [UIFont fontWithName:@"Courier-Bold" size:27];
+    _last.minimumScaleFactor = 0.54;
+    _last.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    _last.text = @"Ready";
+    _details = [self label:CGRectMake(8,270,304,22) size:13];
+    _details.textColor = [UIColor colorWithRed:0.67 green:0.83 blue:0.94 alpha:1];
+    _details.text = @"Center the code inside the brackets";
+    _trigger = [UIButton buttonWithType:UIButtonTypeCustom];
+    _trigger.frame = CGRectMake(12,302,296,54);
+    [_trigger setBackgroundImage:[UIImage imageNamed:@"trigger"] forState:UIControlStateNormal];
+    _trigger.titleLabel.font = [UIFont boldSystemFontOfSize:20];
+    [_trigger setTitleShadowColor:[UIColor colorWithWhite:0 alpha:0.7] forState:UIControlStateNormal];
+    _trigger.titleLabel.shadowOffset = CGSizeMake(0,-1);
+    [_trigger addTarget:self action:@selector(toggle) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:_trigger];
+    NSURL *url = [[NSBundle mainBundle] URLForResource:@"scan" withExtension:@"wav"];
+    if (url) AudioServicesCreateSystemSoundID((__bridge CFURLRef)url, &_sound);
+    NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+    [nc addObserver:self selector:@selector(activate) name:UIApplicationDidBecomeActiveNotification object:nil];
+    [nc addObserver:self selector:@selector(stop) name:UIApplicationWillResignActiveNotification object:nil];
+    [nc addObserver:self selector:@selector(status) name:SDLinkChanged object:nil];
+    [nc addObserver:self selector:@selector(failed:) name:AVCaptureSessionRuntimeErrorNotification object:_session];
+    [self status];
+}
+- (void)dealloc {
+    [[NSNotificationCenter defaultCenter] removeObserver:self];
+    if (_sound) AudioServicesDisposeSystemSoundID(_sound);
+}
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    _visible = YES;
+    [self activate];
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    _visible = NO;
+    [self stop];
+}
+- (void)status {
+    _state.text = [NSString stringWithFormat:@"●  %@", App.link.status ?: @"Offline"];
+    _state.textColor = App.link.ready ? [UIColor colorWithRed:0.52 green:1 blue:0.6 alpha:1] : [UIColor whiteColor];
+    _count.text = [NSString stringWithFormat:@"%@   •   %lu this session",
+        [Prefs boolForKey:@"continuous"] ? @"Continuous" : @"Single", (unsigned long)App.history.count];
+    [_trigger setTitle:(_active ? @"Pause scanning" : @"Start scanning") forState:UIControlStateNormal];
+    _torch.enabled = _active && _camera.hasTorch;
+    _torch.title = _lit ? @"Light off" : @"Light";
+}
+- (void)reset {
+    [App.history newSession];
+    _last.text = @"Ready";
+    _details.text = @"New session • History retained";
+    [self status];
+}
+- (BOOL)configure {
+    if (_session.inputs.count) return YES;
+    for (AVCaptureDevice *device in [AVCaptureDevice devicesWithMediaType:AVMediaTypeVideo])
+        if (device.position == AVCaptureDevicePositionBack) _camera = device;
+    if (!_camera) return NO;
+    AVCaptureDeviceInput *input = [AVCaptureDeviceInput deviceInputWithDevice:_camera error:NULL];
+    if (!input || ![_session canAddInput:input]) return NO;
+    [_session addInput:input];
+    if ([_session canSetSessionPreset:AVCaptureSessionPreset640x480])
+        _session.sessionPreset = AVCaptureSessionPreset640x480;
+    AVCaptureVideoDataOutput *output = [AVCaptureVideoDataOutput new];
+    output.alwaysDiscardsLateVideoFrames = YES;
+    output.videoSettings = @{(id)kCVPixelBufferPixelFormatTypeKey:@(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)};
+    [output setSampleBufferDelegate:self queue:_work];
+    if (![_session canAddOutput:output]) { [_session removeInput:input]; return NO; }
+    [_session addOutput:output];
+    AVCaptureConnection *video = [output connectionWithMediaType:AVMediaTypeVideo];
+    if (video.isVideoOrientationSupported) video.videoOrientation = AVCaptureVideoOrientationLandscapeRight;
+    if (video.isVideoMinFrameDurationSupported) video.videoMinFrameDuration = CMTimeMake(1,15);
+    if (_preview.connection.isVideoOrientationSupported) _preview.connection.videoOrientation = AVCaptureVideoOrientationPortrait;
+    if ([_camera lockForConfiguration:NULL]) {
+        if ([_camera isFocusModeSupported:AVCaptureFocusModeContinuousAutoFocus])
+            _camera.focusMode = AVCaptureFocusModeContinuousAutoFocus;
+        [_camera unlockForConfiguration];
+    }
+    return YES;
+}
+- (void)activate {
+    if (_active || _paused || !_visible || !App.history ||
+        [UIApplication sharedApplication].applicationState != UIApplicationStateActive) return;
+    if (![self configure]) { _details.text = @"Rear camera unavailable • Tap to retry"; [self status]; return; }
+    _active = YES;
+    _generation++;
+    unsigned token = _generation;
+    NSArray *formats = [Prefs arrayForKey:@"formats"];
+    [UIApplication sharedApplication].idleTimerDisabled = YES;
+    dispatch_async(_work, ^{
+        self->_readerGeneration = token;
+        self->_decoder = [[SDDecoder alloc] initWithFormats:formats];
+        [self->_session startRunning];
+        if (!self->_session.running) dispatch_async(dispatch_get_main_queue(), ^{
+            if (self->_generation == token) [self failed:nil];
+        });
+    });
+    [self status];
+}
+- (void)failed:(NSNotification *)note {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self->_active) return;
+        [self stop];
+        self->_details.text = @"Camera interrupted • Tap to retry";
+    });
+}
+- (void)toggle {
+    _paused = _active;
+    if (_active) [self stop]; else [self activate];
+}
+- (void)stop {
+    _active = NO;
+    _generation++;
+    [UIApplication sharedApplication].idleTimerDisabled = NO;
+    if (_lit) [self torch];
+    dispatch_async(_work, ^{ [self->_session stopRunning]; self->_decoder = nil; });
+    [self status];
+}
+- (void)torch {
+    AVCaptureTorchMode mode = _lit ? AVCaptureTorchModeOff : AVCaptureTorchModeOn;
+    if ([_camera isTorchModeSupported:mode] && [_camera lockForConfiguration:NULL]) {
+        _camera.torchMode = mode;
+        [_camera unlockForConfiguration];
+        _lit = !_lit;
+    }
+    [self status];
+}
+- (void)captureOutput:(AVCaptureOutput *)output didOutputSampleBuffer:(CMSampleBufferRef)sample fromConnection:(AVCaptureConnection *)connection {
+    @autoreleasepool {
+        double now = CACurrentMediaTime();
+        if (!_decoder || now - _previous < 0.125) return;
+        _previous = now;
+        CVPixelBufferRef buffer = CMSampleBufferGetImageBuffer(sample);
+        if (!buffer || !CVPixelBufferIsPlanar(buffer) || CVPixelBufferLockBaseAddress(buffer,kCVPixelBufferLock_ReadOnly)) return;
+        const unsigned char *src = CVPixelBufferGetBaseAddressOfPlane(buffer,0);
+        int width = (int)CVPixelBufferGetHeightOfPlane(buffer,0);
+        int length = (int)CVPixelBufferGetWidthOfPlane(buffer,0);
+        int stride = (int)CVPixelBufferGetBytesPerRowOfPlane(buffer,0);
+        int height = MIN(length, width * 17 / 32);
+        if (!_pixels || _pixels.length != (NSUInteger)(width*height))
+            _pixels = [NSMutableData dataWithLength:width*height];
+        // Rear sensor is landscape. Rotate only the central strip clockwise.
+        unsigned char *dest = _pixels.mutableBytes;
+        for (int y=0; y<height; y++)
+            for (int x=0; x<width; x++)
+                dest[y*width+x] = src[(width-1-x)*stride + (length-height)/2 + y];
+        CVPixelBufferUnlockBaseAddress(buffer,kCVPixelBufferLock_ReadOnly);
+        @try {
+            NSDictionary *result = [_decoder decodeLuma:dest width:width height:height stride:width];
+            if (result) {
+                unsigned token = _readerGeneration;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (self->_active && token == self->_generation) [self found:result];
+                });
+            }
+        } @catch (NSException *exception) {
+            // Malformed symbols can raise in legacy ZXing. Drop only this frame.
+        }
+    }
+}
+- (void)found:(NSDictionary *)result {
+    NSDictionary *entry = [App.history accept:result at:CACurrentMediaTime() cooldown:[Prefs doubleForKey:@"cooldown"]
+                                    duplicate:[Prefs doubleForKey:@"duplicate"]];
+    if (!entry) {
+        if (App.history.failed) { [self stop]; _details.text = @"Scan not saved • Check disk space"; }
+        return;
+    }
+    _last.text = entry[@"value"];
+    _details.text = [NSString stringWithFormat:@"%@   •   %@", entry[@"format"], [App.link send:entry]];
+    if ([Prefs boolForKey:@"beep"] && _sound) AudioServicesPlaySystemSound(_sound);
+    if ([Prefs boolForKey:@"vibrate"]) AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+    if (![Prefs boolForKey:@"continuous"]) [self toggle];
+    [self status];
+}
+@end
