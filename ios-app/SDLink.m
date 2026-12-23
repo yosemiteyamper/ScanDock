@@ -58,12 +58,19 @@ static int bound(int type, int number, in_addr_t address) {
     NSString *dir = [NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES) lastObject];
     return [dir stringByAppendingPathComponent:@"ScanDock.pair"];
 }
-- (id)init {
+- (id)initWithKey:(NSString *)key identifier:(NSString *)identifier {
     if ((self = [super init])) {
+        _key = [key copy];
+        _deviceID = [identifier copy];
         _listener = _socket = _discovery = -1;
         _input = [NSMutableData data];
         _output = [NSMutableData data];
         _status = @"Offline";
+    }
+    return self;
+}
+- (id)init {
+    if ((self = [self initWithKey:nil identifier:nil])) {
         NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
         _deviceID = [defaults stringForKey:@"scannerID"];
         if (!SDHex(_deviceID)) {
@@ -75,7 +82,8 @@ static int bound(int type, int number, in_addr_t address) {
         CFTypeRef data = NULL;
         if (SecItemCopyMatching((__bridge CFDictionaryRef)q,&data) == errSecSuccess)
             _key = [[NSString alloc] initWithData:CFBridgingRelease(data) encoding:NSASCIIStringEncoding];
-        if (!SDHex(_key)) _key = [NSString stringWithContentsOfFile:[self keyFile] encoding:NSASCIIStringEncoding error:NULL];
+        NSString *local = [NSString stringWithContentsOfFile:[self keyFile] encoding:NSASCIIStringEncoding error:NULL];
+        if (SDHex(local)) _key = local;
     }
     return self;
 }
@@ -201,7 +209,10 @@ static int bound(int type, int number, in_addr_t address) {
     }
     if (_listener >= 0) {
         _socket = accept(_listener,NULL,NULL);
-        if (_socket < 0) return;
+        if (_socket < 0) {
+            if (errno != EAGAIN && errno != EINTR) [self retry:@"Listener error"];
+            return;
+        }
         closeFD(&_listener);
         if (!nonblocking(_socket)) { [self retry:@"Socket error"]; return; }
         [self handshake];
@@ -211,6 +222,7 @@ static int bound(int type, int number, in_addr_t address) {
         struct sockaddr_in peer = {0};
         socklen_t len = sizeof(peer);
         ssize_t n = recvfrom(_discovery,packet,sizeof(packet),0,(struct sockaddr *)&peer,&len);
+        if (n < 0 && errno != EAGAIN && errno != EINTR) [self retry:@"Discovery lost"];
         if (n == 68) {
             NSString *expected = [@"SD1 " stringByAppendingString:SDSign(_key,@"SD1 discover")];
             if (!memcmp(packet,expected.UTF8String,68)) [self connect:peer.sin_addr];

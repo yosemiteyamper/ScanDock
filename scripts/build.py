@@ -54,7 +54,7 @@ def compile_all(mode, flags):
                  if "multi" not in f.parts and "encoder" not in f.parts and "Writer" not in f.name)
     ios = Path("ios-app")
     if mode == "host":
-        src += [ios / n for n in ("SDDecoder.m", "SDHistory.m", "SDProtocol.m") if (ios / n).exists()]
+        src += [ios / n for n in ("SDDecoder.m", "SDHistory.m", "SDProtocol.m", "SDLink.m")]
         src += [Path("tests/native.m")]
     else:
         src += sorted(ios.glob("*.m"))
@@ -81,10 +81,11 @@ def compile_all(mode, flags):
 
 
 def host():
-    objects = compile_all("host", [])
+    objects = compile_all("host", ["-Wno-deprecated-declarations", "-Wno-enum-compare"])
     exe = CACHE / "native"
     run(CC, *objects, "-framework", "Foundation", "-framework", "CoreGraphics",
-        "-framework", "ImageIO", "-framework", "Security", "-lsqlite3", "-o", exe)
+        "-framework", "ImageIO", "-framework", "Security", "-framework", "QuartzCore",
+        "-framework", "CoreBluetooth", "-lsqlite3", "-o", exe)
     run(exe, ZX / "ZXingObjCTests/Resources/blackbox")
 
 

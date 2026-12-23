@@ -93,8 +93,43 @@ static int exchange(void) {
     return p.ready && p.pending == 0 ? 0 : 5;
 }
 
+#import "SDLink.h"
+@interface SDLink (Host)
+- (id)initWithKey:(NSString *)key identifier:(NSString *)identifier;
+@end
+
+static int testLink(void) {
+    SDLink *link = [[SDLink alloc] initWithKey:@"0123456789abcdef0123456789abcdef"
+                                   identifier:@"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
+    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"suffix":@"enter", @"host":@""}];
+    [link start];
+    BOOL sent = NO, acknowledged = NO;
+    int count = 0;
+    NSDate *timeout = [NSDate dateWithTimeIntervalSinceNow:14];
+    while (timeout.timeIntervalSinceNow > 0) {
+        @autoreleasepool {
+            [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];
+            if (!link.ready) { sent = NO; acknowledged = NO; continue; }
+            if (!sent) {
+                sent = YES;
+                [link send:@{@"value":@"00042", @"format":@"Code 39", @"id":[[NSUUID UUID] UUIDString]}];
+            }
+            if (!acknowledged && [link.status hasSuffix:@"Receiver history"]) {
+                acknowledged = YES;
+                if (++count < 2) continue;
+                [link stop];
+                return 0;
+            }
+        }
+    }
+    NSLog(@"Link timed out in %@",link.status);
+    [link stop];
+    return 7;
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
+        if (argc>1 && !strcmp(argv[1],"--link")) return testLink();
         if (argc==2 && !strcmp(argv[1],"--exchange")) return exchange();
         testHistory();
         testImages([NSString stringWithUTF8String:argv[1]]);

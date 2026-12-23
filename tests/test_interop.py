@@ -39,3 +39,67 @@ class Interop(unittest.TestCase):
             asyncio.run(check())
             self.assertEqual(store.recent()[0][3:4], ("00042 café 🚚",))
             store.db.close()
+
+    def test_phone_sockets(self):
+        from receiver.transports import PORT
+        from receiver.protocol import sign
+        key = b"0123456789abcdef"*2
+        with tempfile.TemporaryDirectory() as path:
+            store = Store(Path(path), lambda *_: None)
+            store.save(key=key.decode())
+            worker = Worker(store, lambda *_: None)
+            worker.task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                worker.loop.run_until_complete(worker.task)
+            worker.loop.close()
+
+            async def check(mode, manual):
+                args = [".build/native","--link","-transport",mode]
+                if manual:
+                    args.extend(["-host","127.0.0.1"])
+                before = len(store.recent())
+                proc = await asyncio.create_subprocess_exec(*args)
+                async def connected(r,w):
+                    task = asyncio.create_task(worker.stream(r,w))
+                    try:
+                        while len(store.recent()) == connected.receipts:
+                            if task.done():
+                                await task
+                                raise AssertionError("Session ended early")
+                            await asyncio.sleep(.03)
+                        connected.receipts += 1
+                        # Allow the phone's next tick to read its signed receipt.
+                        await asyncio.sleep(.4)
+                    finally:
+                        task.cancel()
+                        await asyncio.gather(task,return_exceptions=True)
+                connected.receipts = before
+                try:
+                    if mode == "Wi-Fi":
+                        with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as beacon:
+                            async with await asyncio.start_server(connected,"127.0.0.1",PORT) as listener:
+                                while proc.returncode is None:
+                                    if not manual:
+                                        beacon.sendto(b"SD1 "+sign(key,b"SD1 discover"),("127.0.0.1",PORT+1))
+                                    await asyncio.sleep(.2)
+                    else:
+                        for _ in range(2):
+                            while True:
+                                try:
+                                    pair = await asyncio.open_connection("127.0.0.1",PORT)
+                                    break
+                                except OSError:
+                                    await asyncio.sleep(.1)
+                            await connected(*pair)
+                    self.assertEqual(await proc.wait(),0)
+                    self.assertEqual(len(store.recent()),before+2)
+                    self.assertEqual(store.recent()[0][3],"00042")
+                finally:
+                    if proc.returncode is None:
+                        proc.kill()
+                        await proc.wait()
+
+            for mode, manual in (("Wi-Fi",False),("Wi-Fi",True),("USB",False)):
+                with self.subTest(mode=mode, manual=manual):
+                    asyncio.run(asyncio.wait_for(check(mode,manual),16))
+            store.db.close()
