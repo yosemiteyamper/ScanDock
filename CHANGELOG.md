@@ -1,5 +1,12 @@
 # Development log
 
+## 1.0.2 · 2026-12-23
+- Replaced the original beep with two original ScanDock tones. Both play offline and respect **Settings → Sound**. Vibration remains independent.
+- Success follows a local save. Failure indicates a trigger timeout, camera failure or failed save. Empty frames and manual cancellation stay quiet. A new cue interrupts the previous one.
+- Generate the two mono 44.1 kHz 16-bit PCM files with the Python standard library. Added audio asset checks and a package check for both exact files.
+- Build 5 (DEB revision 2) replaces the earlier 1.0.2 audio. Recheck the download hash when upgrading. The earlier build 4 installed on an iPhone 4S running iOS 6.1.3. Build 5 and speaker playback still need device tests.
+- Updated the Receiver version for distribution. Pairing, Bluetooth and keyboard behavior are unchanged from 1.0.1.
+
 ## 1.0.1 · 2026-12-23
 - Added six-digit comparison on the phone and Receiver with a 90-second limit, confirmation on both screens and a new shared key. Saved 1.0.0 keys continue to work. A new pairing replaces the previous one and disarms typing.
 - Updated Bluetooth startup for an iPhone timeout reported with Windows. Receiver requests fresh services and verifies the notification path before authentication. The phone matches central UUIDs, retains GATT services across normal disconnects and allows more time for Windows. Physical retest pending.

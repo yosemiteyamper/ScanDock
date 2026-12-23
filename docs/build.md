@@ -28,6 +28,10 @@ With the default mount point, the shell script locates ldid on PATH or in a loca
 
 The fetch step requires internet once. To work offline place the exact ZXingObjC 3.1.0 source tarball at `.build/ZXingObjC.tar.gz` before building. SHA-256 must equal `c953c4aa818a8ab17d6a7d2dc286336f2215da5c1a1890d2ef638e63a4e93f8f`. The app and packaged receivers operate offline. To rebuild with a different SDK or compiler, start with a clean checkout and reuse only that verified tarball. For optional artwork regeneration run `clang -fobjc-arc -framework Cocoa scripts/art.m -o .build/art && .build/art`. Runtime resources are already checked in.
 
+## Scanner tones
+
+The two WAV files are generated from scratch by [scripts/generate_sounds.py](../scripts/generate_sounds.py). Run `python3 scripts/generate_sounds.py` from the repository root to regenerate them. No recordings or external audio tools are needed. The test suite checks the committed bytes against the generator. Packaging verifies the contents of both files.
+
 ## Output and verification
 
 The build places the bundle in `.build/Payload/ScanDock.app`. It runs ldid on the whole bundle, checks the ARMv7 Mach-O CPU, iOS deployment version, Thumb entry, lazy linker sections, code page hashes, sealed resources and IPA integrity. The two packages in `dist` use the same executable. The DEB uses iphoneos-arm, USTAR and gzip for legacy dpkg. Build steps are repeatable. Tool timestamps, linker UUIDs and platform package versions can change file hashes.
@@ -46,7 +50,7 @@ The desktop packages build on each destination OS. Follow the [Windows](../deskt
 
 - Host tests run on GitHub macOS runners. They compile the actual Objective-C decoder, storage, protocol and transport code. The loopback tests need ports 48320 and 48321 free.
 - Receiver packages run on changes to Receiver, its build or workflow, or manual dispatch. The Linux runner also types into two real Tk entry fields under an isolated Xvfb server. The workflows upload only the named artifacts.
-- Legacy ARMv7 is manual and restricted to main. Provide a trusted private macOS runner labelled `scandock-ios6` with SDK, LD64 and LDID in the runner service environment, Python 3.11+ and the described tools. No such hosted runner is assumed. The local device build was executed separately. Do not run untrusted pull requests on that machine or upload any SDK, configuration secrets or signing identities.
+- Legacy ARMv7 is manual and restricted to main in a private repository. Use a private, trusted checkout for this workflow. Provide a trusted private macOS runner labelled `scandock-ios6` with SDK, LD64 and LDID in the runner service environment, Python 3.11+ and the described tools. No such hosted runner is assumed. The local device build was executed separately. Do not run untrusted pull requests on that machine or upload any SDK, configuration secrets or signing identities.
 
 ## Release assembly
 

@@ -9,16 +9,16 @@ Turn an iPhone 4S running iOS 6.1.3 into a handheld barcode scanner for a comput
 [![Host tests](https://github.com/yosemiteyamper/ScanDock/actions/workflows/test.yml/badge.svg)](https://github.com/yosemiteyamper/ScanDock/actions/workflows/test.yml)
 [![Receiver packages](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml/badge.svg)](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml)
 
-## [Download ScanDock 1.0.1](https://github.com/yosemiteyamper/ScanDock/releases/tag/v1.0.1)
+## [Download ScanDock 1.0.2](https://github.com/yosemiteyamper/ScanDock/releases/tag/v1.0.2)
 
-Choose the IPA or DEB for your iPhone and the receiver for your computer. Click a filename below for a direct download.
+Choose the IPA or DEB for your iPhone and the receiver for your computer. Click a filename in the package table for a direct download. Compare its SHA-256 digest with the release manifest.
 
-The 32-bit ARMv7 app uses the original iOS 6.1 SDK. ScanDock 1.0.1 (build 3) installed on an iPhone 4S running iOS 6.1.3. Live camera recognition, cable forwarding and BLE still need physical testing. Check [test coverage](docs/testing.md) before relying on ScanDock for inventory.
+The 32-bit ARMv7 app uses the original iOS 6.1 SDK. Version 1.0.2 build 5 includes original scan tones. Earlier builds installed on an iPhone 4S running iOS 6.1.3. Build 5 still needs a device test. Live camera recognition, cable forwarding and BLE still need physical testing. Check [test coverage](docs/testing.md) before relying on ScanDock for inventory.
 
 ## Start scanning
 
 1. Choose **one** iPhone package from the [release area](https://github.com/yosemiteyamper/ScanDock/releases). The IPA requires an installer that accepts jailbreak signatures. The DEB targets classic rootful jailbreaks. Follow the [installation guide](docs/installation.md).
-2. In 1.0.1, choose USB, Wi-Fi or Bluetooth on both devices. Use the same Receiver version as the app. For local recording only, choose Offline.
+2. Choose USB, Wi-Fi or Bluetooth on both devices. Existing Receiver 1.0.1 installations remain compatible. For local recording only, choose Offline.
 3. Choose **Pair iPhone…** on the computer and **Connection → Pair receiver** on the phone. Confirm **Match** on both within 90 seconds only if the six digits agree. Existing 1.0.0 pairings carry over.
 4. Scan a label with **History only** enabled. Verify the scanner ID and value. Select a prefix and suffix, enable typing and focus a text field. For Excel, set the column to Text first.
 
@@ -28,17 +28,21 @@ The app never needs internet at runtime. Authentication protects message integri
 
 Enable **Settings → Volume trigger**. Aim in Scanner and press either volume button or tap **Scan once**. The first accepted barcode closes the five-second window. A tap during scanning cancels it. Set media volume away from the endpoints before using this experimental control. See [button limitations](docs/installation.md#volume-trigger).
 
+### Scan sounds
+
+**Settings → Sound** controls both original ScanDock tones. An ascending chime means success and a lower descending tone signals failure. Success means the iPhone saved the scan, including in Offline mode. Check the on-screen receipt separately for delivery. Failure sounds once on a trigger timeout or a camera or storage error. Camera frames without a code, filtered repeats and manual cancellation stay silent. A new scan restarts playback immediately.
+
 ## Packages
 
 | File | Target | Setup |
 |---|---|---|
-| [ScanDock.ipa](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.1/ScanDock.ipa) | Jailbroken iPhone 4S • iOS 6 • ARMv7 | [IPA and signing](docs/installation.md) |
-| [ScanDock.deb](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.1/ScanDock.deb) | Classic jailbreak • iphoneos-arm | [DEB installation](docs/installation.md) |
-| [ScanDock-Receiver-Windows.exe](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.1/ScanDock-Receiver-Windows.exe) | Windows 10/11 x64 | [Windows](desktop-windows/README.md) |
-| [ScanDock-Receiver-macOS.zip](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.1/ScanDock-Receiver-macOS.zip) | Apple Silicon • ad-hoc signed | [macOS](desktop-macos/README.md) |
-| [ScanDock-Receiver-Linux.zip](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.1/ScanDock-Receiver-Linux.zip) | Linux x86-64 • X11 with xdotool | [Linux](desktop-linux/README.md) |
+| [ScanDock.ipa](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.2/ScanDock.ipa) | Jailbroken iPhone 4S • iOS 6 • ARMv7 | [IPA and signing](docs/installation.md) |
+| [ScanDock.deb](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.2/ScanDock.deb) | Classic jailbreak • iphoneos-arm | [DEB installation](docs/installation.md) |
+| [ScanDock-Receiver-Windows.exe](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.2/ScanDock-Receiver-Windows.exe) | Windows 10/11 x64 | [Windows](desktop-windows/README.md) |
+| [ScanDock-Receiver-macOS.zip](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.2/ScanDock-Receiver-macOS.zip) | Apple Silicon • ad-hoc signed | [macOS](desktop-macos/README.md) |
+| [ScanDock-Receiver-Linux.zip](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.2/ScanDock-Receiver-Linux.zip) | Linux x86-64 • X11 with xdotool | [Linux](desktop-linux/README.md) |
 
-Desktop builds are also accessible from [GitHub Actions](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml). Local builds write to the ignored dist directory. The private legacy workflow needs a self-hosted Mac with licensed tools.
+Desktop builds are also accessible from [GitHub Actions](https://github.com/yosemiteyamper/ScanDock/actions/workflows/receiver.yml). Local builds write to the ignored dist directory. The manual iOS workflow runs only in private repositories with a trusted Mac and licensed tools.
 
 ## Features
 
@@ -51,6 +55,7 @@ Desktop builds are also accessible from [GitHub Actions](https://github.com/yose
 
 | Milestone | What changed |
 |---|---|
+| **1.0.2 • Release** | Added success and failure sounds on iPhone. [SHA-256 manifest](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.2/SHA256SUMS.txt). |
 | **1.0.1 • Release** | Six-digit pairing, Windows Bluetooth startup changes and one-shot volume controls. [SHA-256 manifest](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.1/SHA256SUMS.txt). |
 | **1.0.0 • Release** | First published release with iPhone, Windows, macOS and Linux downloads. Includes a [SHA-256 manifest](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.0/SHA256SUMS.txt). |
 | 0.1.0 • Verification | Native socket reconnect tests passed for manual IP, discovery and the phone-side USB listener on loopback. Linux X11 typed into real test fields. |

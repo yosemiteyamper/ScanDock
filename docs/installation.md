@@ -19,7 +19,7 @@ The bundle goes to `/Applications/ScanDock.app`. Use a respring if icon caching 
 
 ## First connection
 
-1. Update both apps to 1.0.1. Close the older Receiver, including its tray icon. Choose the same method on both devices. Keep the phone on **Connection** and Receiver on **History only**. Previously paired installations can reconnect directly.
+1. Use 1.0.2 on both devices. A paired 1.0.1 Receiver is also compatible. Close the older Receiver, including its tray icon. Choose the same method on both devices. Keep the phone on **Connection** and Receiver on **History only**. Previously paired installations can reconnect directly.
 2. On the computer click **Pair iPhone…** and on the phone tap **Pair receiver**. Check all six digits including leading zeros. Choose **Match** on each device within 90 seconds only if both agree. Cancel mismatches. Successful pairing replaces the previous key. Wait for **authenticated** and verify the scanner ID against **About**. If the last confirmation was interrupted, repeat pairing. **Test and reconnect** restarts the selected method.
 3. Scan a known label. The phone retains it in History. Receiver should show the identical value and **stored**. Offline scans are never sent later automatically.
 4. Choose prefix and suffix. **phone** follows the scanner's Enter, Tab or None setting. Click **Save**, then **Enable typing** and confirm. Focus an empty text field in a harmless application. Scan again after the duplicate interval. Confirm the value and the cursor position before moving to operational data.
@@ -36,6 +36,10 @@ The bundle goes to `/Applications/ScanDock.app`. Use a respring if icon caching 
 Switch on **Settings → Volume trigger**. This switches off Continuous. Return to Scanner and frame the label. Press volume up or down once, or tap **Scan once**. The live preview stays open while idle. The app stops looking after one accepted scan or five seconds. Tap during the window to cancel. A blocked duplicate will not count. Set **Block repeats** and **Cooldown** to Off for deliberate immediate repeats. Enabling Continuous turns the trigger off.
 
 Only Scanner listens in the foreground. The app observes media volume steps and requests the previous level after a step. Set an intermediate media volume first. At a limit, use the opposite button. A held key can repeat, and other volume changes may trigger a scan. If the phone controls ringer volume instead, use the screen button. Test in History only before enabling keyboard input.
+
+## Scan sounds
+
+Use **Settings → Sound** to control both cues. **Vibration** works independently. Take the phone out of silent mode and use an audible media volume to check playback. The success cue follows a local save, even without a Receiver. Check the receipt on screen to know whether typing succeeded. The failure cue follows an expired five-second trigger window or a camera or save error. A rejected duplicate alone stays silent. If no other scan is accepted in the same window, the attempt expires normally. A manual cancel, switching tabs or locking the phone ends the attempt quietly.
 
 ## Storage and diagnostics
 
