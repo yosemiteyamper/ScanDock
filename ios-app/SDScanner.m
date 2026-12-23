@@ -1,4 +1,6 @@
 #import "SDApp.h"
+#import "SDTrigger.h"
+#import <MediaPlayer/MediaPlayer.h>
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <QuartzCore/QuartzCore.h>
@@ -19,7 +21,12 @@
     SystemSoundID _sound;
     BOOL _active, _visible, _paused, _lit;
     unsigned _generation, _readerGeneration;
-    double _previous;
+    double _previous, _decodeUntil;
+    unsigned _decodeTicket;
+    SDTrigger _gate;
+    BOOL _triggerMode;
+    MPMusicPlayerController *_player;
+    float _baseline;
 }
 
 - (UILabel *)label:(CGRect)frame size:(int)size {
@@ -95,8 +102,10 @@
     _state.text = [NSString stringWithFormat:@"●  %@", App.link.status ?: @"Offline"];
     _state.textColor = App.link.ready ? [UIColor colorWithRed:0.52 green:1 blue:0.6 alpha:1] : [UIColor whiteColor];
     _count.text = [NSString stringWithFormat:@"%@   •   %lu this session",
-        [Prefs boolForKey:@"continuous"] ? @"Continuous" : @"Single", (unsigned long)App.history.count];
-    [_trigger setTitle:(_active ? @"Pause scanning" : @"Start scanning") forState:UIControlStateNormal];
+        _triggerMode ? @"Trigger" : [Prefs boolForKey:@"continuous"] ? @"Continuous" : @"Single", (unsigned long)App.history.count];
+    NSString *title = _active ? @"Pause scanning" : @"Start scanning";
+    if (_active && _triggerMode) title = _gate.expires ? @"Scanning…  Tap to cancel" : @"Scan once   •   + / −";
+    [_trigger setTitle:title forState:UIControlStateNormal];
     _torch.enabled = _active && _camera.hasTorch;
     _torch.title = _lit ? @"Light off" : @"Light";
 }
@@ -133,17 +142,63 @@
     }
     return YES;
 }
+- (void)listenForVolume {
+    AVAudioSession *audio = [AVAudioSession sharedInstance];
+    if (![audio setCategory:AVAudioSessionCategoryAmbient error:NULL] || ![audio setActive:YES error:NULL]) {
+        _details.text = @"Audio unavailable • Tap to scan";
+        return;
+    }
+    _player = [MPMusicPlayerController applicationMusicPlayer];
+    _baseline = _player.volume;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(volumeChanged:)
+        name:MPMusicPlayerControllerVolumeDidChangeNotification object:_player];
+    [_player beginGeneratingPlaybackNotifications];
+}
+- (void)volumeChanged:(NSNotification *)note {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!self->_active || !self->_visible || !self->_player || note.object != self->_player ||
+            [UIApplication sharedApplication].applicationState != UIApplicationStateActive) return;
+        float change = fabsf(self->_player.volume - self->_baseline);
+        if (change < 0.001f) return; // Notification from restoring the previous step.
+        if (change > 0.1f) { self->_baseline = self->_player.volume; return; }
+        self->_player.volume = self->_baseline;
+        [self armOnce:YES];
+    });
+}
+- (void)endWindow {
+    SDDisarm(&_gate);
+    dispatch_async(_work, ^{ self->_decodeUntil = 0; });
+    [self status];
+}
+- (void)armOnce:(BOOL)volume {
+    if (!_triggerMode || !_active || !SDPress(&_gate, CACurrentMediaTime(), volume)) return;
+    unsigned ticket = _gate.ticket;
+    double until = _gate.expires;
+    dispatch_async(_work, ^{ self->_decodeTicket = ticket; self->_decodeUntil = until; });
+    [self status];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (ticket != self->_gate.ticket) return;
+        [self endWindow];
+        self->_details.text = @"No new scan • Press + or − to retry";
+    });
+}
 - (void)activate {
+    BOOL mode = [Prefs boolForKey:@"volumeTrigger"];
+    if (_triggerMode != mode) _paused = NO;
+    _triggerMode = mode;
     if (_active || _paused || !_visible || !App.history ||
         [UIApplication sharedApplication].applicationState != UIApplicationStateActive) return;
     if (![self configure]) { _details.text = @"Rear camera unavailable • Tap to retry"; [self status]; return; }
     _active = YES;
+    if (_triggerMode) [self listenForVolume];
+    BOOL waitForPress = _triggerMode;
     _generation++;
     unsigned token = _generation;
     NSArray *formats = [Prefs arrayForKey:@"formats"];
     [UIApplication sharedApplication].idleTimerDisabled = YES;
     dispatch_async(_work, ^{
         self->_readerGeneration = token;
+        self->_decodeUntil = waitForPress ? 0 : DBL_MAX;
         self->_decoder = [[SDDecoder alloc] initWithFormats:formats];
         [self->_session startRunning];
         if (!self->_session.running) dispatch_async(dispatch_get_main_queue(), ^{
@@ -160,11 +215,23 @@
     });
 }
 - (void)toggle {
+    if (_triggerMode) {
+        if (!_active) [self activate];
+        if (_gate.expires) [self endWindow]; else [self armOnce:NO];
+        return;
+    }
     _paused = _active;
     if (_active) [self stop]; else [self activate];
 }
 - (void)stop {
     _active = NO;
+    SDDisarm(&_gate);
+    if (_player) {
+        [[NSNotificationCenter defaultCenter] removeObserver:self name:MPMusicPlayerControllerVolumeDidChangeNotification object:_player];
+        [_player endGeneratingPlaybackNotifications];
+        _player = nil;
+        [[AVAudioSession sharedInstance] setActive:NO error:NULL];
+    }
     _generation++;
     [UIApplication sharedApplication].idleTimerDisabled = NO;
     if (_lit) [self torch];
@@ -183,7 +250,7 @@
 - (void)captureOutput:(AVCaptureOutput *)output didOutputSampleBuffer:(CMSampleBufferRef)sample fromConnection:(AVCaptureConnection *)connection {
     @autoreleasepool {
         double now = CACurrentMediaTime();
-        if (!_decoder || now - _previous < 0.125) return;
+        if (!_decoder || now >= _decodeUntil || now - _previous < 0.125) return;
         _previous = now;
         CVPixelBufferRef buffer = CMSampleBufferGetImageBuffer(sample);
         if (!buffer || !CVPixelBufferIsPlanar(buffer) || CVPixelBufferLockBaseAddress(buffer,kCVPixelBufferLock_ReadOnly)) return;
@@ -203,9 +270,11 @@
         @try {
             NSDictionary *result = [_decoder decodeLuma:dest width:width height:height stride:width];
             if (result) {
-                unsigned token = _readerGeneration;
+                unsigned token = _readerGeneration, ticket = _decodeTicket;
                 dispatch_async(dispatch_get_main_queue(), ^{
-                    if (self->_active && token == self->_generation) [self found:result];
+                    if (self->_active && token == self->_generation &&
+                        (!self->_triggerMode || SDArmed(&self->_gate, ticket, CACurrentMediaTime())))
+                        [self found:result];
                 });
             }
         } @catch (NSException *exception) {
@@ -220,11 +289,12 @@
         if (App.history.failed) { [self stop]; _details.text = @"Scan not saved • Check disk space"; }
         return;
     }
+    if (_triggerMode) [self endWindow];
     _last.text = entry[@"value"];
     _details.text = [NSString stringWithFormat:@"%@   •   %@", entry[@"format"], [App.link send:entry]];
     if ([Prefs boolForKey:@"beep"] && _sound) AudioServicesPlaySystemSound(_sound);
     if ([Prefs boolForKey:@"vibrate"]) AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
-    if (![Prefs boolForKey:@"continuous"]) [self toggle];
+    if (!_triggerMode && ![Prefs boolForKey:@"continuous"]) [self toggle];
     [self status];
 }
 @end

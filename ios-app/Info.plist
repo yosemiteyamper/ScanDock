@@ -5,8 +5,8 @@
 <key>CFBundleName</key><string>ScanDock</string>
 <key>CFBundleDisplayName</key><string>ScanDock</string>
 <key>CFBundleIdentifier</key><string>app.scandock.legacy</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>1.0.0</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>1.0.1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>MinimumOSVersion</key><string>6.0</string>

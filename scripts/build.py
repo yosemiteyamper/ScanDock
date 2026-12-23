@@ -54,12 +54,12 @@ def compile_all(mode, flags):
                  if "multi" not in f.parts and "encoder" not in f.parts and "Writer" not in f.name)
     ios = Path("ios-app")
     if mode == "host":
-        src += [ios / n for n in ("SDDecoder.m", "SDHistory.m", "SDProtocol.m", "SDLink.m")]
+        src += [ios / n for n in ("SDDecoder.m", "SDHistory.m", "SDProtocol.m", "SDLink.m", "SDPair.m")]
         src += [Path("tests/native.m")]
     else:
         src += sorted(ios.glob("*.m"))
     opts = ["-include", "Foundation/Foundation.h", "-fobjc-arc", "-std=gnu99", "-O2",
-            "-Iios-app", "-Werror=unguarded-availability", *["-I" + h for h in headers], *flags]
+            "-Iios-app", "-Iios-app/vendor/monocypher", "-Werror=unguarded-availability", *["-I" + h for h in headers], *flags]
     marker = out / "options"
     key = repr((CC, opts, sp.check_output([CC, "--version"])))
     if not marker.exists() or marker.read_text() != key:
@@ -77,7 +77,10 @@ def compile_all(mode, flags):
 
     assert len({f.stem for f in src}) == len(src)
     with concurrent.futures.ThreadPoolExecutor(5) as pool:
-        return list(pool.map(compile_file, src))
+        objects = list(pool.map(compile_file, src))
+    mono = out / "monocypher.o"
+    run(CC, *flags, "-std=gnu99", "-O2", "-c", ios / "vendor/monocypher/monocypher.c", "-o", mono)
+    return objects + [mono]
 
 
 def host():
@@ -103,9 +106,9 @@ def device():
         shutil.rmtree(app)
     app.mkdir(parents=True)
     for path in [Path("ios-app/Info.plist"), *Path("assets").glob("*.png"), *Path("assets").glob("*.wav"),
-                 ZX / "COPYING", ZX / "NOTICE", Path("LICENSE")]:
+                 ZX / "COPYING", ZX / "NOTICE", Path("LICENSE"), Path("ios-app/vendor/monocypher/LICENCE.md")]:
         (app / path.name).write_bytes(path.read_bytes())
-    frameworks = "UIKit Foundation AVFoundation QuartzCore CoreGraphics CoreFoundation CoreMedia CoreVideo AudioToolbox Security CoreBluetooth"
+    frameworks = "UIKit MediaPlayer Foundation AVFoundation QuartzCore CoreGraphics CoreFoundation CoreMedia CoreVideo AudioToolbox Security CoreBluetooth"
     run(linker, "-arch", "armv7", "-syslibroot", sdk, "-iphoneos_version_min", "6.0", "-sdk_version", version,
         "-dead_strip", "-S", "-x", "-o", app / "ScanDock", *objects,
         *[a for fw in frameworks.split() for a in ("-framework", fw)], "-lsqlite3", "-lobjc", "-lSystem", rt)

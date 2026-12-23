@@ -1,5 +1,7 @@
 #import <Foundation/Foundation.h>
 
+NSString *SDHexString(const unsigned char *bytes, NSUInteger n);
+BOOL SDMACEqual(NSString *left, NSString *right);
 NSString *SDNonce(void);
 NSString *SDSign(NSString *key, NSString *message);
 BOOL SDHex(NSString *value);

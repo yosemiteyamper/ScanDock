@@ -98,17 +98,59 @@ static int exchange(void) {
 - (id)initWithKey:(NSString *)key identifier:(NSString *)identifier;
 @end
 
-static int testLink(void) {
-    SDLink *link = [[SDLink alloc] initWithKey:@"0123456789abcdef0123456789abcdef"
+// Only the fixture bypasses persistent credential storage. Never write the Mac Keychain.
+@interface MemoryLink : SDLink
+@end
+@implementation MemoryLink
+- (BOOL)saveKey:(NSString *)key {
+    if (!SDHex(key)) return NO;
+    [self setValue:key forKey:@"key"];
+    return YES;
+}
+@end
+
+#import "SDTrigger.h"
+#import "SDPair.h"
+static void testTrigger(void) {
+    SDTrigger gate = {0};
+    assert(!SDArmed(&gate,0,1.0));
+    assert(SDPress(&gate,1.0,1));
+    unsigned first = gate.ticket;
+    assert(SDArmed(&gate,first,1.1));
+    SDDisarm(&gate); // A saved scan consumes the window, including queued results.
+    assert(!SDArmed(&gate,first,1.11));
+    assert(!SDPress(&gate,1.3,1) && !SDPress(&gate,1.7,1));
+    assert(SDPress(&gate,2.4,1));
+    assert(!SDArmed(&gate,first,2.5));
+    assert(!SDPress(&gate,3.8,1));
+    assert(!SDArmed(&gate,gate.ticket,7.4));
+    assert(SDPress(&gate,7.5,0));
+    SDDisarm(&gate);
+    SDPair *pair = [SDPair new];
+    assert(![pair confirm]);
+    NSString *bad = [@"" stringByPaddingToLength:64 withString:@"a" startingAtIndex:0];
+    assert([pair receive:[@"PAIR1 " stringByAppendingString:bad]]);
+    assert(![pair receive:[@"OPEN " stringByAppendingString:bad]]);
+    assert(!pair.code && !pair.savedKey);
+    puts("Trigger, stale frames, debounce, expiry and comparison rejection passed");
+}
+
+static int testLink(BOOL pairing) {
+    SDLink *link = [[MemoryLink alloc] initWithKey:@"0123456789abcdef0123456789abcdef"
                                    identifier:@"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"];
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"suffix":@"enter", @"host":@""}];
-    [link start];
+    if (pairing) [link startPairing]; else [link start];
     BOOL sent = NO, acknowledged = NO;
     int count = 0;
     NSDate *timeout = [NSDate dateWithTimeIntervalSinceNow:14];
     while (timeout.timeIntervalSinceNow > 0) {
         @autoreleasepool {
             [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];
+            if (pairing && link.pairCode) {
+                printf("%s\n", link.pairCode.UTF8String);
+                fflush(stdout);
+                [link confirmPairing];
+            }
             if (!link.ready) { sent = NO; acknowledged = NO; continue; }
             if (!sent) {
                 sent = YES;
@@ -116,7 +158,7 @@ static int testLink(void) {
             }
             if (!acknowledged && [link.status hasSuffix:@"Receiver history"]) {
                 acknowledged = YES;
-                if (++count < 2) continue;
+                if (++count < (pairing ? 1 : 2)) continue;
                 [link stop];
                 return 0;
             }
@@ -129,8 +171,10 @@ static int testLink(void) {
 
 int main(int argc, char **argv) {
     @autoreleasepool {
-        if (argc>1 && !strcmp(argv[1],"--link")) return testLink();
+        if (argc>1 && !strcmp(argv[1],"--link")) return testLink(NO);
+        if (argc>1 && !strcmp(argv[1],"--pair")) return testLink(YES);
         if (argc==2 && !strcmp(argv[1],"--exchange")) return exchange();
+        testTrigger();
         testHistory();
         testImages([NSString stringWithUTF8String:argv[1]]);
     }

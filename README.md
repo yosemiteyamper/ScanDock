@@ -18,11 +18,15 @@ The 32-bit ARMv7 app uses the original iOS 6.1 SDK. ScanDock 1.0.0 (build 2) ins
 ## Start scanning
 
 1. Choose **one** iPhone package from the [release area](https://github.com/yosemiteyamper/ScanDock/releases). The IPA requires an installer that accepts jailbreak signatures. The DEB targets classic rootful jailbreaks. Follow the [installation guide](docs/installation.md).
-2. Open Receiver on the computer. Choose **Pair iPhone…** and enter its key in **Connection → Receiver key** on the phone.
-3. Choose USB, Wi-Fi or Bluetooth on both devices. For a first test, use USB with a working data cable. For local recording only, choose Offline.
+2. In 1.0.1, choose USB, Wi-Fi or Bluetooth on both devices. Use the same Receiver version as the app. For local recording only, choose Offline.
+3. Choose **Pair iPhone…** on the computer and **Connection → Pair receiver** on the phone. Confirm **Match** on both within 90 seconds only if the six digits agree. Existing 1.0.0 pairings carry over.
 4. Scan a label with **History only** enabled. Verify the scanner ID and value. Select a prefix and suffix, enable typing and focus a text field. For Excel, set the column to Text first.
 
 The app never needs internet at runtime. Authentication protects message integrity. Data is **not encrypted** by this protocol. Use a trusted network or the cable. Keyboard input can submit forms. Turn it off when leaving the intended application.
+
+### One scan per press
+
+Enable **Settings → Volume trigger**. Aim in Scanner and press either volume button or tap **Scan once**. The first accepted barcode closes the five-second window. A tap during scanning cancels it. Set media volume away from the endpoints before using this experimental control. See [button limitations](docs/installation.md#volume-trigger).
 
 ## Packages
 
@@ -47,6 +51,7 @@ Desktop builds are also accessible from [GitHub Actions](https://github.com/yose
 
 | Milestone | What changed |
 |---|---|
+| **1.0.1 • In testing** | Six-digit pairing, Windows Bluetooth startup changes and one-shot volume controls. |
 | **1.0.0 • Release** | First published release with iPhone, Windows, macOS and Linux downloads. Includes a [SHA-256 manifest](https://github.com/yosemiteyamper/ScanDock/releases/download/v1.0.0/SHA256SUMS.txt). |
 | 0.1.0 • Verification | Native socket reconnect tests passed for manual IP, discovery and the phone-side USB listener on loopback. Linux X11 typed into real test fields. |
 | 0.1.0 • Packaging | Linked and verified the ARMv7 app, packaged the IPA and DEB and built desktop artifacts in CI. |

@@ -103,3 +103,51 @@ class Interop(unittest.TestCase):
                 with self.subTest(mode=mode, manual=manual):
                     asyncio.run(asyncio.wait_for(check(mode,manual),16))
             store.db.close()
+
+    def test_six_digit_pairing(self):
+        from receiver.transports import PORT
+        with tempfile.TemporaryDirectory() as path:
+            store = Store(Path(path), lambda *_: None)
+            self.addCleanup(store.db.close)
+            old = store.settings["key"]
+            events = []
+            store.save(mode="USB")
+            worker = Worker(store, lambda *args: events.append(args), pairing=True)
+            worker.task.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                worker.loop.run_until_complete(worker.task)
+            worker.loop.close()
+
+            async def check():
+                phone = await asyncio.create_subprocess_exec(
+                    ".build/native", "--pair", "-transport", "USB", stdout=asyncio.subprocess.PIPE)
+                try:
+                    while True:
+                        try:
+                            streams = await asyncio.open_connection("127.0.0.1", PORT)
+                            break
+                        except OSError:
+                            await asyncio.sleep(.05)
+                    session = asyncio.create_task(worker.stream(*streams))
+                    try:
+                        digits = (await phone.stdout.readline()).decode().strip()
+                        self.assertRegex(digits, r"^[0-9]{6}$")
+                        self.assertIn(("pair-code", digits), events)
+                        worker.approve("different")
+                        await asyncio.sleep(.25)
+                        self.assertEqual(store.settings["key"], old)
+                        self.assertFalse(worker.approved.is_set())
+                        worker.approve(digits)
+                        self.assertEqual(await phone.wait(), 0)
+                    finally:
+                        session.cancel()
+                        await asyncio.gather(session, return_exceptions=True)
+                finally:
+                    if phone.returncode is None:
+                        phone.kill()
+                        await phone.wait()
+
+            asyncio.run(asyncio.wait_for(check(), 12))
+            self.assertNotEqual(store.settings["key"], old)
+            self.assertFalse(store.armed)
+            self.assertEqual(store.recent()[0][3:], ("00042", "stored"))

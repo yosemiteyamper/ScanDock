@@ -6,6 +6,7 @@
     NSInteger _page;
     NSArray *_rows;
     NSDateFormatter *_date;
+    UIAlertView *_comparison;
 }
 - (id)initWithPage:(NSInteger)page {
     if ((self = [super initWithStyle:page == 2 ? UITableViewStylePlain : UITableViewStyleGrouped])) _page = page;
@@ -24,7 +25,25 @@
 }
 - (void)dealloc { [[NSNotificationCenter defaultCenter] removeObserver:self]; }
 - (void)viewWillAppear:(BOOL)animated { [super viewWillAppear:animated]; [self refresh]; }
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    if (_page == 1 && App.link.pairing) [App.link start];
+}
 - (void)refresh {
+    if (_page == 1) {
+        NSString *code = App.link.pairCode;
+        if (_comparison && !code) {
+            _comparison.delegate = nil;
+            [_comparison dismissWithClickedButtonIndex:0 animated:NO];
+            _comparison = nil;
+        }
+        if (code && !_comparison) {
+            _comparison = [[UIAlertView alloc] initWithTitle:code
+                message:@"Only confirm if Receiver shows these same six digits. This replaces any previous pairing."
+                delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Match",nil];
+            [_comparison show];
+        }
+    }
     if (_page == 2) _rows = [App.history recent:500];
     [self.tableView reloadData];
 }
@@ -43,7 +62,7 @@
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
     if (_page == 1) return section == 0 ? 1 : (section == 1 ? 4 : 3);
     if (_page == 2) return MAX(1, _rows.count);
-    if (_page == 3) return section == 0 ? 3 : (section == 1 ? 2 : (section == 2 ? 3 : SDFormats().count));
+    if (_page == 3) return section == 0 ? 4 : (section == 1 ? 2 : (section == 2 ? 3 : SDFormats().count));
     return 8;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
@@ -53,10 +72,11 @@
     return nil;
 }
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
-    if (_page == 1 && section == 2) return @"Enter the receiver key once. Leave the IP blank for Wi-Fi discovery. USB uses port 48320. Keep this app open while scanning.";
+    if (_page == 1 && section == 2) return @"Choose Pair iPhone on the computer. Compare both codes within 90 seconds. Leave IP blank for Wi-Fi discovery.";
     if (_page == 2) return @"Latest 500 scans. CSV includes all sessions. Import values as text.";
+    if (_page == 3 && section == 0) return @"Volume trigger waits for +, − or a tap. Each press allows one scan within 5 seconds. Use an intermediate media volume.";
     if (_page == 3 && section == 3) return @"UPC-A and zero-prefixed EAN-13 look identical. Disable UPC-A to always read 13 digits.";
-    if (_page == 4) return @"Offline by design. ZXingObjC 3.1.0 • Apache 2.0. See COPYING and NOTICE in the application bundle.";
+    if (_page == 4) return @"Offline by design. ZXingObjC 3.1.0 • Apache 2.0. Monocypher 4.0.2 • BSD. See bundle notices.";
     return nil;
 }
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)ip {
@@ -74,9 +94,9 @@
             label.text = @[@"Offline",@"Wi-Fi",@"USB",@"Bluetooth"][row];
             if ([label.text isEqual:[Prefs stringForKey:@"transport"]]) c.accessoryType = UITableViewCellAccessoryCheckmark;
         } else {
-            label.text = @[@"Receiver key", @"Wi-Fi IPv4 address", @"Test and reconnect"][row];
+            label.text = @[App.link.pairing ? @"Cancel pairing" : @"Pair receiver", @"Wi-Fi IPv4 address", @"Test and reconnect"][row];
             NSString *host = [Prefs stringForKey:@"host"];
-            detail.text = row == 0 ? (App.link.paired ? @"Saved • Tap to replace" : @"Tap to pair") :
+            detail.text = row == 0 ? (App.link.pairing ? App.link.status : App.link.paired ? @"Saved • Tap to replace" : @"Compare six digits") :
                           row == 1 ? (host.length ? host : @"Automatic discovery") : @"Restarts the selected method";
             c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
         }
@@ -88,10 +108,10 @@
         c.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     } else if (_page == 3) {
         if (sec == 0) {
-            label.text = @[@"Continuous", @"Sound", @"Vibration"][row];
+            label.text = @[@"Continuous", @"Sound", @"Vibration", @"Volume trigger"][row];
             UISwitch *toggle = [UISwitch new];
             toggle.tag = row;
-            toggle.on = [Prefs boolForKey:@[@"continuous",@"beep",@"vibrate"][row]];
+            toggle.on = [Prefs boolForKey:@[@"continuous",@"beep",@"vibrate",@"volumeTrigger"][row]];
             [toggle addTarget:self action:@selector(changeSwitch:) forControlEvents:UIControlEventValueChanged];
             c.accessoryView = toggle;
         } else if (sec == 1) {
@@ -116,7 +136,11 @@
     return c;
 }
 - (void)changeSwitch:(UISwitch *)sender {
-    [Prefs setBool:sender.on forKey:@[@"continuous",@"beep",@"vibrate"][sender.tag]];
+    [Prefs setBool:sender.on forKey:@[@"continuous",@"beep",@"vibrate",@"volumeTrigger"][sender.tag]];
+    if (sender.on && (sender.tag == 0 || sender.tag == 3)) {
+        [Prefs setBool:NO forKey:sender.tag == 0 ? @"volumeTrigger" : @"continuous"];
+        [self refresh];
+    }
 }
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)ip {
     NSInteger row = ip.row, sec = ip.section;
@@ -126,16 +150,17 @@
             [Prefs setObject:@[@"Offline",@"Wi-Fi",@"USB",@"Bluetooth"][row] forKey:@"transport"];
             [App.link start];
         } else if (sec == 2 && row == 2) [App.link start];
-        else if (sec == 2) {
-            UIAlertView *alert = [[UIAlertView alloc] initWithTitle:row ? @"Receiver IPv4" : @"Receiver key"
-                message:row ? @"Leave blank to discover" : @"32 hexadecimal characters from Receiver"
-                delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Save",nil];
-            alert.alertViewStyle = row ? UIAlertViewStylePlainTextInput : UIAlertViewStyleSecureTextInput;
-            alert.tag = row;
+        else if (sec == 2 && !row) {
+            if (App.link.pairing) [App.link start]; else [App.link startPairing];
+        } else if (sec == 2) {
+            if (App.link.pairing) [App.link start];
+            UIAlertView *alert = [[UIAlertView alloc] initWithTitle:@"Receiver IPv4"
+                message:@"Leave blank to discover" delegate:self cancelButtonTitle:@"Cancel" otherButtonTitles:@"Save",nil];
+            alert.alertViewStyle = UIAlertViewStylePlainTextInput;
             UITextField *input = [alert textFieldAtIndex:0];
             input.autocorrectionType = UITextAutocorrectionTypeNo;
-            input.keyboardType = row ? UIKeyboardTypeNumbersAndPunctuation : UIKeyboardTypeASCIICapable;
-            if (row) input.text = [Prefs stringForKey:@"host"];
+            input.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+            input.text = [Prefs stringForKey:@"host"];
             [alert show];
         }
     } else if (_page == 2 && _rows.count) {
@@ -159,17 +184,19 @@
     [self refresh];
 }
 - (void)alertView:(UIAlertView *)alert clickedButtonAtIndex:(NSInteger)button {
-    if (!button) return;
-    NSString *value = [[alert textFieldAtIndex:0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (alert.tag) {
-        struct in_addr addr;
-        if (value.length && inet_pton(AF_INET,value.UTF8String,&addr) != 1) {
-            SDAlert(@"Invalid address", @"Use an IPv4 address or leave it blank."); return;
-        }
-        [Prefs setObject:value forKey:@"host"];
-    } else if (![App.link saveKey:value]) {
-        SDAlert(@"Key not saved", @"Check the 32 hex characters and Keychain access."); return;
+    if (alert == _comparison) {
+        _comparison = nil;
+        if (button && [alert.title isEqual:App.link.pairCode]) [App.link confirmPairing];
+        else [App.link start];
+        return;
     }
+    if (!button || alert.alertViewStyle != UIAlertViewStylePlainTextInput) return;
+    NSString *value = [[alert textFieldAtIndex:0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    struct in_addr addr;
+    if (value.length && inet_pton(AF_INET,value.UTF8String,&addr) != 1) {
+        SDAlert(@"Invalid address", @"Use an IPv4 address or leave it blank."); return;
+    }
+    [Prefs setObject:value forKey:@"host"];
     [App.link start];
     [self refresh];
 }

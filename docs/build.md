@@ -18,7 +18,9 @@ lipo -info "$(clang -print-resource-dir)/lib/darwin/libclang_rt.ios.a"
 "$LD64" -v
 python3 scripts/build.py fetch
 python3 scripts/build.py host
-python3 -m unittest discover -s tests -v
+python3 -m venv .build/host-env
+.build/host-env/bin/python -m pip install cryptography==51.0.1
+.build/host-env/bin/python -m unittest discover -s tests -v
 bash scripts/build-ios.sh
 ```
 

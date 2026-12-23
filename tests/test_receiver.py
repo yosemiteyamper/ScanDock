@@ -106,3 +106,38 @@ class Tests(unittest.TestCase):
                 await w.wait_closed()
                 await asyncio.wait_for(done.wait(),2)
         asyncio.run(check())
+
+
+class PairTests(unittest.IsolatedAsyncioTestCase):
+    async def test_probe_requires_matching_mode(self):
+        # Exercise only the framing function. No radio or driver is involved.
+        class Endpoint:
+            pairing = True
+            def report(self, text):
+                pass
+        reader = asyncio.StreamReader()
+        writes = []
+        async def send(data):
+            writes.append(data)
+        reader.feed_data(b"READY\n")
+        with self.assertRaises(ProtocolError):
+            await Worker.probe(Endpoint(), reader, send)
+        reader.feed_data(b"PAIR")
+        reader.feed_data(b"ING\n")
+        await Worker.probe(Endpoint(), reader, send)
+        self.assertEqual(writes, [b"LINK?\n"]*2)
+
+    async def test_pair_confirmation(self):
+        from receiver.pairing import Pairing
+        a, b = Pairing(), Pairing()
+        opening, code = a.open(b"KEY " + b.public + b"\n")
+        self.assertRegex(code, "^[0-9]{6}$")
+        self.assertEqual(opening, b"OPEN " + a.public + b"\n")
+        with self.assertRaises(ProtocolError):
+            a.open(b"KEY " + b.public + b"\n")
+        for line in (b"", b"YES " + sign(a.key, b"receiver confirmed") + b"\n",
+                     b"SAVED " + sign(a.key, b"saved") + b"\n"):
+            with self.assertRaises(ProtocolError):
+                a.verify(line)
+        a.verify(b"YES " + sign(a.key, b"phone confirmed") + b"\n")
+        a.verify(b"SAVED " + sign(a.key, b"saved") + b"\n", saved=True)

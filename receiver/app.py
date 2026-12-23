@@ -1,6 +1,6 @@
 import os
 import queue
-import secrets
+import time
 import sys
 import tkinter as tk
 from tkinter import ttk, messagebox
@@ -13,7 +13,7 @@ class Receiver:
     def __init__(self, root, path, smoke=False):
         self.root, self.events = root, queue.Queue()
         self.store = Store(path, self.post)
-        self.worker = self.icon = None
+        self.worker = self.icon = self.dialog = None
         root.title(f"ScanDock Receiver {__version__}")
         root.minsize(720, 510)
         root.geometry("800x570")
@@ -105,6 +105,20 @@ class Receiver:
                 kind, data = self.events.get_nowait()
             except queue.Empty:
                 break
+            if kind == "worker":
+                worker, kind, data = data
+                if worker is not self.worker:
+                    continue
+                if self.dialog and kind == "pair-code":
+                    self.code.set(data)
+                    self.match.config(state="normal")
+                if self.dialog and kind in ("paired", "pair-failed"):
+                    self.close_dialog()
+                    if kind == "pair-failed":
+                        self.connect()
+                        messagebox.showwarning("Pair iPhone", data)
+                    else:
+                        self.status.set(data)
             if kind == "quit":
                 self.quit()
                 return
@@ -118,6 +132,9 @@ class Receiver:
                 self.row(data)
             if kind == "status":
                 self.status.set(data)
+        if self.dialog:
+            seconds = max(0, int(self.worker.expires - time.monotonic() + 0.99))
+            self.remaining.set(f"{seconds} s   •   {self.status.get()}")
         self.root.after(100, self.drain)
 
     def startup(self):
@@ -133,12 +150,15 @@ class Receiver:
         self.arm.config(text="Enable typing")
         self.badge.config(text="History only", bg="#23455c")
 
-    def connect(self):
+    def connect(self, pairing=False):
         if self.worker:
             self.worker.stop()
         self.status.set("Connecting…")
-        self.worker = Worker(self.store, self.post)
-        self.worker.start()
+        def notify(kind, data):
+            self.post("worker", (worker, kind, data))
+        worker = Worker(self.store, notify, pairing)
+        self.worker = worker
+        worker.start()
 
     def apply(self, *_):
         self.disarm()
@@ -158,25 +178,43 @@ class Receiver:
         self.arm.config(text="Stop typing")
         self.badge.config(text="Typing enabled", bg="#096849")
 
+    def close_dialog(self):
+        self.dialog.destroy()
+        self.dialog = None
+
+    def cancel_pair(self):
+        self.worker.stop()
+        self.close_dialog()
+        self.connect()
+
+    def confirm_pair(self):
+        self.worker.approve(self.code.get())
+        self.match.config(state="disabled")
+        self.status.set("Waiting for confirmation on iPhone…")
+
     def pair(self):
+        if self.mode.get() == "Offline":
+            messagebox.showinfo("Pair iPhone", "Select USB, Wi-Fi or Bluetooth first.")
+            return
         self.disarm()
-        box = tk.Toplevel(self.root)
+        self.dialog = box = tk.Toplevel(self.root)
         box.title("Pair iPhone")
         box.transient(self.root)
+        box.protocol("WM_DELETE_WINDOW", self.cancel_pair)
         box.grab_set()
-        ttk.Label(box, text="On the iPhone, open Connection → Receiver key.\n"
-                  "Enter all eight groups. Keep this key private.", padding=16).pack()
-        key = self.store.settings["key"]
-        ttk.Label(box, text=" ".join(key[i:i+4] for i in range(0,32,4)),
-                  font=("Courier", 15, "bold"), padding=12).pack()
-        def rotate():
-            if messagebox.askyesno("Replace key", "Disconnect all paired scanners and create a new key?", parent=box):
-                self.store.save(key=secrets.token_hex(16))
-                self.connect()
-                box.destroy()
-                self.pair()
-        ttk.Button(box, text="Replace key…", command=rotate).pack(side="left", padx=14, pady=15)
-        ttk.Button(box, text="Done", command=box.destroy).pack(side="right", padx=14, pady=15)
+        mode = "USB" if self.mode.get() == "iproxy" else self.mode.get()
+        ttk.Label(box, text=f"On iPhone, select Connection → {mode} → Pair receiver.",
+                  padding=(20, 15)).pack()
+        self.code = tk.StringVar(value="— — — — — —")
+        self.remaining = tk.StringVar(value="Waiting for iPhone…")
+        ttk.Label(box, textvariable=self.code, font=("Courier", 30, "bold"), padding=8).pack()
+        ttk.Label(box, text="Only confirm if all six digits match on both screens.\n"
+                  "A new pairing replaces the previous one.", justify="center", padding=8).pack()
+        ttk.Label(box, textvariable=self.remaining, wraplength=420, padding=8).pack()
+        ttk.Button(box, text="Cancel", command=self.cancel_pair).pack(side="left", padx=16, pady=15)
+        self.match = ttk.Button(box, text="Match", state="disabled", command=self.confirm_pair)
+        self.match.pack(side="right", padx=16, pady=15)
+        self.connect(pairing=True)
 
     def quit(self):
         self.disarm()
@@ -205,6 +243,8 @@ def main():
             view = Receiver(root, Path(d), True)
             root.update()
             assert view.badge["text"] == "History only"
+            from receiver.pairing import Pairing
+            assert Pairing().start.startswith(b"PAIR1 ")
             view.quit()
     else:
         Receiver(root, data_dir())

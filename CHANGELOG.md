@@ -1,5 +1,11 @@
 # Development log
 
+## 1.0.1 · 2026-12-23
+- Added six-digit comparison on the phone and Receiver with a 90-second limit, confirmation on both screens and a new shared key. Saved 1.0.0 keys continue to work. A new pairing replaces the previous one and disarms typing.
+- Updated Bluetooth startup for an iPhone timeout reported with Windows. Receiver requests fresh services and verifies the notification path before authentication. The phone matches central UUIDs, retains GATT services across normal disconnects and allows more time for Windows. Physical retest pending.
+- Added **Settings → Volume trigger** on the phone. Either volume step or an on-screen tap opens one five-second scan window. Saving a scan ends the window immediately. Debounce, duplicate prevention and cooldown remain active.
+- Built iPhone 1.0.1 (build 3) against the iOS 6.1 SDK. The native test executable and Receiver completed pairing and authenticated scan delivery over loopback. Volume buttons and camera require a physical runtime check.
+
 ## 1.0.0 · 2026-12-23
 - First GitHub release. The ARMv7 IPA and DEB carry version 1.0.0, build 2. The Windows, Linux and macOS receivers show the same release version.
 - Added a direct download section and checksum manifest. Release verification compares the mobile package contents and validates the version metadata.

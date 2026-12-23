@@ -2,7 +2,8 @@
 #import <CommonCrypto/CommonHMAC.h>
 #import <Security/Security.h>
 
-static NSString *hex(const unsigned char *bytes, NSUInteger n) {
+NSString *SDHexString(const unsigned char *bytes, NSUInteger n) {
+    if (n > 32) return nil;
     char text[65];
     const char digits[] = "0123456789abcdef";
     for (NSUInteger i=0; i<n; i++) {
@@ -16,7 +17,7 @@ static NSString *hex(const unsigned char *bytes, NSUInteger n) {
 NSString *SDNonce(void) {
     uint8_t bytes[16];
     if (SecRandomCopyBytes(kSecRandomDefault, sizeof(bytes), bytes) != 0) return nil;
-    return hex(bytes, sizeof(bytes));
+    return SDHexString(bytes, sizeof(bytes));
 }
 
 NSString *SDSign(NSString *key, NSString *message) {
@@ -24,7 +25,7 @@ NSString *SDSign(NSString *key, NSString *message) {
     NSData *k = [key dataUsingEncoding:NSUTF8StringEncoding];
     NSData *m = [message dataUsingEncoding:NSUTF8StringEncoding];
     CCHmac(kCCHmacAlgSHA256, k.bytes, k.length, m.bytes, m.length, bytes);
-    return hex(bytes, sizeof(bytes));
+    return SDHexString(bytes, sizeof(bytes));
 }
 
 BOOL SDHex(NSString *value) {
@@ -32,7 +33,7 @@ BOOL SDHex(NSString *value) {
         [[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdef"] invertedSet]].location == NSNotFound;
 }
 
-static BOOL equalMAC(NSString *left, NSString *right) {
+BOOL SDMACEqual(NSString *left, NSString *right) {
     NSData *a = [left dataUsingEncoding:NSASCIIStringEncoding], *b = [right dataUsingEncoding:NSASCIIStringEncoding];
     if (a.length != 64 || b.length != 64) return NO;
     const unsigned char *l = a.bytes, *r = b.bytes;
@@ -69,13 +70,13 @@ static BOOL equalMAC(NSString *left, NSString *right) {
     }
     if (!_ready) {
         if (p.count != 2 || ![p[0] isEqual:@"R"] ||
-            !equalMAC(p[1], SDSign(_key, [@"R " stringByAppendingString:_context]))) return nil;
+            !SDMACEqual(p[1], SDSign(_key, [@"R " stringByAppendingString:_context]))) return nil;
         _ready = YES;
         return @"";
     }
     if (!self.pending || p.count != 3 || ![p[1] isEqual:[@(_acked + 1) stringValue]]) return nil;
     NSString *body = [NSString stringWithFormat:@"A %@ %@ %@", _context, p[1], p[2]];
-    if (!equalMAC(p[0], SDSign(_key,body))) return nil;
+    if (!SDMACEqual(p[0], SDSign(_key,body))) return nil;
     if ([_pings[0] boolValue]) {
         if (![p[2] isEqual:@"pong"]) return nil;
     } else {
