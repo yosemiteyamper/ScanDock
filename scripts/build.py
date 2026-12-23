@@ -103,7 +103,7 @@ def device():
     app.mkdir(parents=True)
     for path in [Path("ios-app/Info.plist"), *Path("assets").glob("*.png"), *Path("assets").glob("*.wav"),
                  ZX / "COPYING", ZX / "NOTICE", Path("LICENSE")]:
-        shutil.copyfile(path, app / path.name)
+        (app / path.name).write_bytes(path.read_bytes())
     frameworks = "UIKit Foundation AVFoundation QuartzCore CoreGraphics CoreFoundation CoreMedia CoreVideo AudioToolbox Security CoreBluetooth"
     run(linker, "-arch", "armv7", "-syslibroot", sdk, "-iphoneos_version_min", "6.0", "-sdk_version", version,
         "-dead_strip", "-S", "-x", "-o", app / "ScanDock", *objects,

@@ -1,0 +1,23 @@
+name: Legacy ARMv7
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, scandock-ios6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/build.py host
+      - run: python3 -m unittest discover -s tests -v
+      - run: python3 scripts/build.py ios
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ScanDock-ARMv7
+          path: |
+            dist/ScanDock.ipa
+            dist/ScanDock.deb
+          if-no-files-found: error
